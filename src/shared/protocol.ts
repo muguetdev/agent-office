@@ -20,6 +20,7 @@ import type { SettingsClientMsg, SettingsServerMsg } from './protocol/settings.j
 import type { BallClientMsg, CabinetClientMsg, CarClientMsg, DecorClientMsg, DogClientMsg, JukeboxClientMsg, ToysServerMsg, WhiteboardClientMsg } from './protocol/toys.js';
 import type { TranscriptClientMsg, TranscriptServerMsg } from './protocol/transcript.js';
 import type { UsageClientMsg, UsageServerMsg } from './protocol/usage.js';
+import type { VisitorsServerMsg } from './protocol/visitors.js';
 import type { WhipClientMsg, WhipServerMsg } from './protocol/whip.js';
 import type { WorkerClientMsg, WorkerServerMsg } from './protocol/workers.js';
 
@@ -41,6 +42,7 @@ export * from './protocol/settings.js';
 export * from './protocol/toys.js';
 export * from './protocol/transcript.js';
 export * from './protocol/usage.js';
+export * from './protocol/visitors.js';
 export * from './protocol/whip.js';
 export * from './protocol/workers.js';
 
@@ -90,4 +92,5 @@ export type ServerMsg =
   | ServersServerMsg
   | WhipServerMsg
   | MachinesServerMsg
-  | CodeServerMsg;
+  | CodeServerMsg
+  | VisitorsServerMsg;

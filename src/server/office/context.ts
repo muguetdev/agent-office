@@ -10,6 +10,7 @@ import type { ModelCatalogue } from '../models.js';
 import type { Tailnet } from '../tailnet.js';
 import type { Team } from '../team.js';
 import type { Upgrader } from '../upgrade.js';
+import type { Visitors } from '../visitors/index.js';
 import type { Services } from '../services.js';
 import type { ImageProxy } from '../decor.js';
 import type { Ledger } from '../usage.js';
@@ -90,6 +91,8 @@ export interface LateServices {
   services: Services;
   images: ImageProxy;
   upgrader: Upgrader;
+  /** Claude Code sessions the office didn't start, each shown on the floor whose checkout it works in (see visitors/). */
+  visitors: Visitors;
   /** A floor's Services board: its own workers' servers. */
   servicesState(floor: Floor | undefined, items?: ServiceInfo[]): ServicesState;
 }

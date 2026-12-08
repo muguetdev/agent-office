@@ -2657,6 +2657,10 @@ http://localhost:5173은 직원의 localhost:5173입니다. 직원이 서버를 
                           (⚙️ 설정에서 전환 가능)
       --real-time-sky     하늘을 사무실의 실제 시계에 맞춰, 그곳이 밤일 때 밤이 되게 함
                           (env AGENT_OFFICE_SKY_CLOCK=real)
+      --no-visitors       사무실이 시작하지 않았지만 층의 체크아웃에서 작업 중인
+                          Claude Code 세션(터미널, 데스크톱 앱)을 표시하지 않음;
+                          사무실은 그 기록을 읽기만 함
+                          (env AGENT_OFFICE_VISITORS=0)
   -h, --help              이 도움말 표시
 
 터미널에서 시작하면 한 번만 쓸 수 있는 링크로 이미 로그인된 상태의 사무실이
@@ -3840,5 +3844,18 @@ ${dir}/ 아래의 worktree와 office/* 브랜치를 제거합니다.
     readOnly: '워커들의 대화입니다. 여기서는 읽기만 합니다. 봐도 읽음으로 표시되지 않습니다.',
     unread: (n: number) => `📬 ${n}`,
     talking: (who: string, floor: string) => `💬 ${who} · ${floor}`,
+  },
+  visitors: {
+    app: { desktop: '🖥️ Claude 앱', cli: '⌨️ 터미널', ide: '🧩 IDE', other: '🤖 Claude Code' },
+    someone: '👋 방문자',
+    /** Aimed at: where it runs, and that it's someone else's session. */
+    about: (app: string, folder: string, subagents: number) => `${app} · ${folder}${subagents ? ` · 서브에이전트 ${subagents}개` : ''} · 보기만 가능`,
+    /** Its turn is over, but subagents it started are still at work. */
+    waiting: (n: number) => `서브에이전트 ${n}개 작업 중`,
+    more: (n: number) => `+${n}개 더`,
+    explore: '🔎 탐색',
+    plan: '📐 계획',
+    agent: '🤖 에이전트',
+    workflow: '워크플로',
   },
 };

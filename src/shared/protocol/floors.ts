@@ -17,6 +17,7 @@ import type { ChatLine, PeerInfo } from './presence.js';
 import type { ServerState } from './servers.js';
 import type { QueueState } from './queue.js';
 import type { ServicesState } from './settings.js';
+import type { VisitorsState } from './visitors.js';
 import type { JailState, WorkerInfo } from './workers.js';
 
 export interface ProjectInfo {
@@ -146,6 +147,8 @@ export interface FloorView {
   jail: JailState;
   /** On a server's floor, how its server's doing (see server/server-watch.ts); null elsewhere, or before the first look. */
   server: ServerState | null;
+  /** Claude Code sessions the office didn't start, working in this floor's checkout (see protocol/visitors.ts). */
+  visitors: VisitorsState;
 }
 
 export type FloorClientMsg =

@@ -18,6 +18,7 @@ import { Themes } from '../theme.js';
 import { Maps } from '../maps.js';
 import { OfficePrompts } from '../prompts.js';
 import { LeaveOnMerge } from '../leave-on-merge.js';
+import { claudeProjectsDir, Visitors } from '../visitors/index.js';
 import { OfficeLanguage } from '../language.js';
 import type { ServiceInfo, ServicesState } from '../../shared/protocol.js';
 import type { BuildingServices, Ctx, LateServices } from './context.js';
@@ -165,5 +166,19 @@ export function createLateServices(ctx: Ctx): LateServices {
       process.kill(process.pid, 'SIGTERM');
     },
   );
-  return { team, tailnet, services, images, upgrader, servicesState };
+  // Claude Code sessions the office didn't start, working in a floor's checkout: on that floor only,
+  // read off their transcripts and never touched (see visitors/).
+  const visitors = new Visitors(
+    { root: claudeProjectsDir(), off: !cfg.visitors },
+    {
+      floors: () => [...floors.values()].filter((f) => [...clients.values()].some((c) => c.peer.floor === f.id)).map((f) => ({ id: f.id, dir: f.dir })),
+      workerSessions: () => new Set([...floors.values()].flatMap((f) => f.workers.list().flatMap((w) => (w.sessionId ? [w.sessionId] : [])))),
+      send: (id, state) => {
+        const floor = floors.get(id);
+        if (floor) ctx.toFloor(floor, { t: 'visitors', state });
+      },
+    },
+  );
+  visitors.start();
+  return { team, tailnet, services, images, upgrader, visitors, servicesState };
 }

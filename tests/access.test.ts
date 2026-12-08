@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { Accounts } from '../src/server/accounts.js';
+import { projectName } from '../src/server/visitors/index.js';
 import { loadConfig } from '../src/server/config.js';
 import { startServer } from '../src/server/server.js';
 import { ROOF } from '../src/shared/rooftop.js';
@@ -25,6 +26,8 @@ const PW = 'access-test-pw';
 /** The floor the office was started in (the member's), and the other one. */
 let mine = '';
 const OTHER = 'beta';
+let claudeWas: string | undefined;
+let memberId = '';
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -128,11 +131,15 @@ before(async () => {
   accounts.setSharedPassword(false);
 
   for (const k of Object.keys(process.env)) if (k.startsWith('AGENT_OFFICE_')) delete process.env[k];
+  // Claude Code's own folder, where sessions the office didn't start leave their transcripts (see the visitors' test).
+  claudeWas = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
   const port = await freePort();
   const cfg = loadConfig([project, '--home', home, '--projects', path.join(tmp, 'projects'), '--port', String(port), '--password', 'unused-shared-pw', '--no-open', '--weather', 'clear', '--agent', claude]);
   office = await startServer(cfg, { publicDir });
   base = `http://127.0.0.1:${port}`;
   mine = office.floors().find((f) => f.id !== OTHER)!.id;
+  memberId = member.id;
   office.accounts.setFloors(member.id, [mine]);
   cookies.admin = await signIn('Boss');
   cookies.member = await signIn('Mia');
@@ -141,6 +148,8 @@ before(async () => {
 
 after(() => {
   office?.shutdown();
+  if (claudeWas === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  else process.env.CLAUDE_CONFIG_DIR = claudeWas;
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -317,6 +326,45 @@ test("an admin adds a server as a floor and gets its key; a member can't", async
   const theirs = (await mia.take('floors', (m) => m.floors.some((f) => f.id === added.floor))).floors.find((f) => f.id === added.floor)!;
   assert.equal(theirs.ssh, undefined);
   assert.equal(theirs.locked, true);
+  await mia.close();
+  await boss.close();
+});
+
+test("a Claude Code session working in a floor's checkout visits that floor only: nobody else hears of it", async () => {
+  const session = (n: number) => `0000000${n}-aaaa-bbbb-cccc-000000000000`;
+  const visit = (cwd: string, n: number, prompt: string) => {
+    const dir = path.join(tmp, 'claude', 'projects', projectName(cwd));
+    mkdirSync(dir, { recursive: true });
+    const lines = [
+      { type: 'user', entrypoint: 'cli', cwd, message: { role: 'user', content: prompt } },
+      { type: 'assistant', message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }], stop_reason: 'tool_use' } },
+    ];
+    writeFileSync(path.join(dir, `${session(n)}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  };
+  const floorDir = (id: string) => office.floors().find((f) => f.id === id)!.dir;
+  visit(floorDir(mine), 1, 'ours to see');
+  visit(path.join(floorDir(OTHER), 'src'), 2, 'beta secret session');
+  visit(path.join(tmp, 'elsewhere'), 3, 'nobody to see');
+  // Back to only their own floor (a test before may have moved them).
+  office.accounts.setFloors(memberId, [mine]);
+
+  const mia = await Browser.open('member', `?floor=${mine}`);
+  assert.equal((await mia.take('welcome')).floor, mine);
+  const boss = await Browser.open('admin', `?floor=${OTHER}`);
+  await boss.take('welcome');
+  const ours = await mia.take('visitors', (m) => m.state.visitors.length > 0, 9000);
+  assert.deepEqual(ours.state.visitors.map((v) => [v.id, v.title, v.folder]), [[session(1), 'ours to see', '.']]);
+  const theirs = await boss.take('visitors', (m) => m.state.visitors.length > 0, 9000);
+  assert.deepEqual(theirs.state.visitors.map((v) => [v.id, v.title, v.folder]), [[session(2), 'beta secret session', 'src']]);
+  // The member was never told of the other floor's session, nor of the one on no floor, nor where any of them is.
+  await mia.settle(500);
+  const heard = JSON.stringify(mia.inbox) + JSON.stringify(ours);
+  for (const secret of ['beta secret', 'nobody to see', session(2), session(3), tmp]) assert.ok(!heard.includes(secret), secret);
+  // Arriving on their floor again, it's in what they're sent; up at the bar there are none.
+  mia.send({ t: 'floor.go', floor: ROOF });
+  assert.deepEqual((await mia.take('floor.enter')).visitors, { visitors: [] });
+  mia.send({ t: 'floor.go', floor: mine });
+  assert.deepEqual((await mia.take('floor.enter')).visitors.visitors.map((v) => v.id), [session(1)]);
   await mia.close();
   await boss.close();
 });

@@ -2661,6 +2661,10 @@ Options:
                           (⚙️ Settings can switch it)
       --real-time-sky     Keep the sky on the office's real clock, so it's night when
                           (env AGENT_OFFICE_SKY_CLOCK=real)
+      --no-visitors       Don't show the Claude Code sessions the office didn't
+                          start (a terminal, the desktop app) that work in a
+                          floor's checkout; it only ever reads their transcripts
+                          (env AGENT_OFFICE_VISITORS=0)
   -h, --help              Show this help
 
 Started in a terminal, the office opens in your browser already signed in, with
@@ -3821,5 +3825,18 @@ Options:
     readOnly: 'The workers’ own conversations: here you only read them. Looking doesn’t mark anything read.',
     unread: (n: number) => `📬 ${n}`,
     talking: (who: string, floor: string) => `💬 ${who} · ${floor}`,
+  },
+  visitors: {
+    app: { desktop: '🖥️ Claude app', cli: '⌨️ Terminal', ide: '🧩 IDE', other: '🤖 Claude Code' },
+    someone: '👋 A visitor',
+    /** Aimed at: where it runs, and that it's someone else's session. */
+    about: (app: string, folder: string, subagents: number) => `${app} · ${folder}${subagents ? ` · ${subagents} subagent${subagents === 1 ? '' : 's'}` : ''} · only to look at`,
+    /** Its turn is over, but subagents it started are still at work. */
+    waiting: (n: number) => `${n} subagent${n === 1 ? '' : 's'} at work`,
+    more: (n: number) => `+${n} more`,
+    explore: '🔎 EXPLORE',
+    plan: '📐 PLAN',
+    agent: '🤖 AGENT',
+    workflow: 'workflow',
   },
 };
