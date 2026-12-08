@@ -79,8 +79,8 @@ export function installWorkerActions(ctx: Ctx, core: CoreState, parts: WorkerAct
     return true;
   }
 
-  function hire(deskId: string, prompt?: string, worktree = false, provider?: AgentProvider, model?: string, effort?: AgentEffort, issue?: number, repos?: string[], via?: 'herald') {
-    net.send({ t: 'worker.spawn', deskId, prompt, worktree, provider, model, effort, issue, repos: repos?.length ? repos : undefined, via });
+  function hire(deskId: string, prompt?: string, worktree = false, provider?: AgentProvider, model?: string, effort?: AgentEffort, issue?: number, repos?: string[], via?: 'herald', name?: string) {
+    net.send({ t: 'worker.spawn', deskId, name, prompt, worktree, provider, model, effort, issue, repos: repos?.length ? repos : undefined, via });
     // The moment notifications start to matter: ask once (it has to come from a key press or click).
     if (settings.notify && notifyPermission() === 'default' && !askedToNotify) {
       askedToNotify = true;
@@ -152,6 +152,7 @@ export function installWorkerActions(ctx: Ctx, core: CoreState, parts: WorkerAct
       placeholder: L.main.optionalTask,
       submitLabel: L.main.hireStart,
       allowEmpty: true,
+      nameOption: true,
       providerOption: true,
       worktreeOption: !!store.project?.branch,
       repoOptions: repoChoices(),
@@ -172,9 +173,9 @@ export function installWorkerActions(ctx: Ctx, core: CoreState, parts: WorkerAct
             },
           }
         : {}),
-      // Several at once: this desk, then the next free ones, all hired the same way.
+      // Several at once: this desk, then the next free ones, all hired the same way (the name is this desk's one's).
       onSubmit: (text, o) => {
-        for (const id of [deskId, ...freeSeats().filter((id) => id !== deskId)].slice(0, o.count)) hire(id, withMachine(machine, id, text || undefined), o.worktree, o.provider, o.model, o.effort, undefined, o.repos);
+        for (const id of [deskId, ...freeSeats().filter((id) => id !== deskId)].slice(0, o.count)) hire(id, withMachine(machine, id, text || undefined), o.worktree, o.provider, o.model, o.effort, undefined, o.repos, undefined, id === deskId ? o.name : undefined);
       },
     });
   }

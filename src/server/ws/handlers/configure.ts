@@ -2,13 +2,11 @@
 // carrying on its conversation where its provider can (see WorkerManager.relaunch).
 import { OPEN_CODE_MODEL_MAX, PROVIDER_META } from '../../../shared/providers.js';
 import { isAgentEffort, isAgentProvider, type WorkerConfigureClientMsg } from '../../../shared/protocol.js';
+import { MAX_WORKER_NAME } from '../../../shared/worker-names.js';
 import { str } from '../../office/input.js';
 import { workerOf } from './common.js';
 import type { HandlerMap } from './types.js';
 import { L } from '../../i18n.js';
-
-/** The longest a worker's name may be. */
-const NAME_MAX = 24;
 
 export const configureHandlers = {
   'worker.configure'(ctx, c, msg) {
@@ -19,7 +17,7 @@ export const configureHandlers = {
     const info = floor.workers.get(wid);
     if (!info) return ctx.warn(c, L.srv.noSuchWorker);
     // A new name: everyone sees it at once, and nothing starts again for it.
-    const name = typeof msg.name === 'string' ? str(msg.name, NAME_MAX).replace(/\s+/g, ' ').trim() : '';
+    const name = typeof msg.name === 'string' ? str(msg.name, MAX_WORKER_NAME).replace(/\s+/g, ' ').trim() : '';
     if (name && name !== info.name) {
       const was = info.name;
       info.name = name;

@@ -432,6 +432,30 @@ test('OpenCode keeps configured model flags when no explicit model is selected, 
   assert.ok(resumed.args.includes('--keep'));
 });
 
+test('a worker can be named when hired: trimmed, capped, unique on the floor; blank gets an automatic name', (t) => {
+  const f = fixture();
+  t.after(() => f.close());
+  const workers = manager(f, f.claude, []);
+  t.after(() => workers.shutdown());
+  const spawn = (desk: number, name?: string, kind: 'agent' | 'shell' = 'agent') =>
+    workers.spawn(`desk-${desk}`, 'test', undefined, false, kind, undefined, undefined, undefined, undefined, undefined, [], undefined, name);
+  const named = spawn(1, '  Kancil   Pintar ') as WorkerInfo;
+  assert.equal(named.name, 'Kancil Pintar');
+  assert.match(spawn(2, 'kancil pintar') as string, /already/);
+  assert.match(spawn(2, 'x'.repeat(25)) as string, /24/);
+  assert.equal((spawn(2, 'x'.repeat(24)) as WorkerInfo).name, 'x'.repeat(24));
+  assert.equal((spawn(3, '   ') as WorkerInfo).name, 'Pixel', 'blank: the first free automatic name');
+  assert.equal((spawn(4, 'Terminal', 'shell') as WorkerInfo).name, 'Terminal 🐚', 'a shell keeps its 🐚');
+  assert.match(spawn(5, 'terminal') as string, /already/, 'the 🐚 is not part of the name');
+});
+
+test('a hired worker\'s worktree slug is plain ASCII whatever its name', async () => {
+  const { workerSlug } = await import('../src/server/workers/worker.js');
+  assert.equal(workerSlug('Pixel', 'abcdef'), 'pixel-abcd');
+  assert.equal(workerSlug('João da Silva', 'abcdef'), 'joao-da-silva-abcd');
+  assert.equal(workerSlug('🚀🚀', 'abcdef'), 'worker-abcd');
+});
+
 test('workers reject models for providers that cannot select one and malformed model ids', (t) => {
   const f = fixture();
   t.after(() => f.close());

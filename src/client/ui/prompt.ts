@@ -1,5 +1,6 @@
 import './prompt.css';
 import type { AgentEffort, AgentProvider, LostBranch, ServerMsg, WorktreeCleanup, WorktreeState } from '../../shared/protocol';
+import { MAX_WORKER_NAME } from '../../shared/worker-names';
 import { h, openModal } from './dom';
 import { store } from '../state';
 import { providerPicker, type ProviderPicker } from './provider';
@@ -16,6 +17,8 @@ export interface PromptOptions {
   submitLabel?: string;
   /** Allow hiring a worker without an initial prompt (the direct hire flow). */
   allowEmpty?: boolean;
+  /** Offer a name for the new worker (blank: the office picks one). */
+  nameOption?: boolean;
   /** Offer the "own git worktree" option (only when hiring a new worker). */
   worktreeOption?: boolean;
   /** Offer the configured agent provider choice (only when hiring a new worker). */
@@ -30,7 +33,7 @@ export interface PromptOptions {
   countOption?: number;
   /** More options of a feature's own under the rest (a machine of its own, see machines/toggle.ts), read by `onSubmit` itself. */
   extras?: HTMLElement[];
-  onSubmit(text: string, opts: { worktree: boolean; provider?: AgentProvider; model?: string; effort?: AgentEffort; repos: string[]; count: number }): void;
+  onSubmit(text: string, opts: { name?: string; worktree: boolean; provider?: AgentProvider; model?: string; effort?: AgentEffort; repos: string[]; count: number }): void;
 }
 
 const WT_KEY = 'agent-office.worktree';
@@ -66,6 +69,8 @@ export function repoPicker(options: { id: string; name: string }[] | undefined, 
 export function openPrompt(opts: PromptOptions) {
   const ta = h('textarea', { rows: 7, placeholder: opts.placeholder ?? L.prompt.placeholder, 'aria-label': L.hints.prompt }) as HTMLTextAreaElement;
   ta.value = opts.initial ?? '';
+  const nameBox = h('input', { type: 'text', maxlength: MAX_WORKER_NAME, autocomplete: 'off', spellcheck: 'false', placeholder: L.prompt.workerNamePlaceholder, style: 'flex:1;min-width:0;font:inherit;font-weight:700;border:3px solid var(--ink);border-radius:10px;padding:4px 8px' }) as HTMLInputElement;
+  const nameRow = opts.nameOption ? h('label', { style: 'display:flex;gap:8px;align-items:center;margin:0 0 10px;font-weight:700', title: L.prompt.workerNameHint(MAX_WORKER_NAME) }, L.prompt.workerName, nameBox) : null;
   const wtBox = h('input', { type: 'checkbox', id: 'wt-toggle' }) as HTMLInputElement;
   wtBox.checked = worktreePref();
   const wtRow = opts.worktreeOption
@@ -96,7 +101,7 @@ export function openPrompt(opts: PromptOptions) {
     'form.modal',
     { role: 'dialog', 'aria-label': opts.title },
     h('header', {}, h('h2', {}, opts.title)),
-    h('div.body', {}, opts.warning ? h('p.setting-note.bad', { style: 'margin:0 0 10px', role: 'alert' }, opts.warning) : null, opts.subtitle ? h('p', { style: 'margin:0 0 10px;font-weight:700;color:var(--muted)' }, opts.subtitle) : null, presetRow, dictateField(ta), provider?.element ?? null, countRow, wtRow, repos.element, ...(opts.extras ?? [])),
+    h('div.body', {}, opts.warning ? h('p.setting-note.bad', { style: 'margin:0 0 10px', role: 'alert' }, opts.warning) : null, opts.subtitle ? h('p', { style: 'margin:0 0 10px;font-weight:700;color:var(--muted)' }, opts.subtitle) : null, nameRow, presetRow, dictateField(ta), provider?.element ?? null, countRow, wtRow, repos.element, ...(opts.extras ?? [])),
     h('footer', {}, h('span.grow', {}, L.prompt.enterToSend), cancel, submit),
   ) as HTMLFormElement;
   form.noValidate = true;
@@ -119,7 +124,7 @@ export function openPrompt(opts: PromptOptions) {
       }
     }
     const worktree = !!opts.worktreeOption && wtBox.checked;
-    opts.onSubmit(text, { worktree, provider: provider?.value(), model: provider?.model(), effort: provider?.effort(), repos: worktree ? repos.value() : [], count: Math.max(1, Math.min(max, Math.floor(Number(count.value)) || 1)) });
+    opts.onSubmit(text, { name: nameBox.value.replace(/\s+/g, ' ').trim() || undefined, worktree, provider: provider?.value(), model: provider?.model(), effort: provider?.effort(), repos: worktree ? repos.value() : [], count: Math.max(1, Math.min(max, Math.floor(Number(count.value)) || 1)) });
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
