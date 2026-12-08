@@ -2681,6 +2681,10 @@ Opções:
                           (dá para trocar em ⚙️ Configurações)
       --real-time-sky     Deixa o céu no relógio real do escritório, então é noite
                           (env AGENT_OFFICE_SKY_CLOCK=real)
+      --no-visitors       Não mostra as sessões do Claude Code que o escritório
+                          não abriu (num terminal, no app) trabalhando no
+                          checkout de um andar; ele só lê as transcrições delas
+                          (env AGENT_OFFICE_VISITORS=0)
   -h, --help              Mostra esta ajuda
 
 Iniciado num terminal, o escritório abre no seu navegador já logado, com um
@@ -3841,5 +3845,18 @@ Opções:
     readOnly: 'As conversas são dos workers: aqui você só lê. Olhar não marca nada como lido.',
     unread: (n: number) => `📬 ${n}`,
     talking: (who: string, floor: string) => `💬 ${who} · ${floor}`,
+  },
+  visitors: {
+    app: { desktop: '🖥️ App do Claude', cli: '⌨️ Terminal', ide: '🧩 IDE', other: '🤖 Claude Code' },
+    someone: '👋 Uma visita',
+    /** Aimed at: where it runs, and that it's someone else's session. */
+    about: (app: string, folder: string, subagents: number) => `${app} · ${folder}${subagents ? ` · ${subagents} subagente${subagents === 1 ? '' : 's'}` : ''} · só para olhar`,
+    /** Its turn is over, but subagents it started are still at work. */
+    waiting: (n: number) => (n === 1 ? '1 subagente trabalhando' : `${n} subagentes trabalhando`),
+    more: (n: number) => `+${n} ${n === 1 ? 'outro' : 'outros'}`,
+    explore: '🔎 EXPLORAR',
+    plan: '📐 PLANEJAR',
+    agent: '🤖 AGENTE',
+    workflow: 'fluxo',
   },
 };

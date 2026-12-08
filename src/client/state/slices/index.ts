@@ -36,6 +36,7 @@ import { theme } from './theme';
 import { upgrade } from './upgrade';
 import { usage } from './usage';
 import { whiteboard } from './whiteboard';
+import { visitors } from './visitors';
 
 export const SLICES: readonly Slice[] = [
   presence,
@@ -69,4 +70,5 @@ export const SLICES: readonly Slice[] = [
   signins,
   server,
   machines,
+  visitors,
 ];

@@ -75,6 +75,7 @@ import { installWhip } from './features/whip';
 import { installMachines } from './features/machines';
 import { installWhatsOffice } from './features/whatsoffice';
 import { installHelpers } from './features/helpers';
+import { installVisitors } from './features/visitors';
 import { installCodeLive } from './features/codelive';
 import { installDiorama } from './features/diorama';
 import { installAvatars } from './features/avatars';
@@ -200,6 +201,7 @@ parts.whip = installWhip(ctx, { workerViews: parts.views.workerViews, personOf, 
 parts.machines = installMachines(ctx, { workerViews: parts.views.workerViews });
 installWhatsOffice(ctx, { workerViews: parts.views.workerViews });
 installHelpers(ctx, { arrivals: parts.views.arrivals, departures: parts.views.departures });
+installVisitors(ctx);
 installCodeLive(ctx);
 installParty(ctx, { danceParty: gong.danceParty, dog: parts.dog, djAt: parts.rooftop.djAt, lights: parts.stage });
 installServerFloor(ctx, { lights: parts.stage });

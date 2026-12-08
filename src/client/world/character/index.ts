@@ -7,3 +7,4 @@ export { BACKSWING_TIME, IMPACT } from './person-golf';
 export { EXHALE_AT, REACH_TIME, SMOKE_CYCLE, dragCurve, emoteEnvelope, popCurve, reachCurve } from './curves';
 export { boxOfStuff, cigarette, coffeeMug, drinkGlass, putDownGlass } from './props';
 export { rayaCloth } from '../hari-raya/outfits';
+export { SubagentCrowd, SubagentFigure, subagentColor, subagentKind } from './subagent';
