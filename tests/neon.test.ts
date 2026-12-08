@@ -16,7 +16,7 @@ function lights() {
 }
 
 test('Neon HQ is a pick, never the calendar’s, and dresses nobody up', () => {
-  assert.deepEqual(THEME_PICKS, ['auto', 'halloween', 'christmas', 'neon', 'off']);
+  assert.deepEqual(THEME_PICKS, ['auto', 'halloween', 'christmas', 'hari-raya', 'neon', 'off']);
   assert.ok(isThemePick('neon'));
   assert.equal(activeTheme('neon', Date.UTC(2026, 9, 5), 0), 'neon');
   assert.equal(activeTheme('auto', Date.UTC(2026, 9, 5), 0), 'halloween');

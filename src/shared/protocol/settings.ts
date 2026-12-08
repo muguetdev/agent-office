@@ -138,7 +138,7 @@ export interface SkyState {
 }
 
 /** A holiday the whole building dresses up for (see shared/theme.ts). */
-export type Theme = 'halloween' | 'christmas';
+export type Theme = 'halloween' | 'christmas' | 'hari-raya';
 /** What the building can be dressed as: a holiday, or the Neon HQ look (which wears no costumes). */
 export type ActiveTheme = Theme | 'neon';
 /** What someone picked in ⚙️ Settings: a theme, none, or whichever the calendar says. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Theme } from '../../../shared/protocol';
 import { santaHat, warlockHat } from '../costumes';
+import { dressRayaPerson, rayaStyle } from '../hari-raya/outfits';
 import { mesh, toon, toonUnique } from '../toon';
 import { undress } from './props';
 import type { PersonRig } from './rig';
@@ -50,14 +51,18 @@ function fur(r: number, tube: number, y: number): THREE.Mesh {
 /** What a person has on for a holiday (see set), and taking it off again. */
 export class HolidayOutfit {
   private parts: THREE.Object3D[] = [];
+  /** Whether it has a hat on, which the hair that would poke through its crown hides under (see Person.dress). */
+  hat = false;
 
   constructor(private rig: PersonRig) {}
 
-  /** Dresses them for `theme`, or back in their own clothes (null). */
-  set(theme: Theme | null) {
+  /** Dresses them for `theme`, or back in their own clothes (null); Hari Raya's clothes go by their shirt, `color`. */
+  set(theme: Theme | null, color: string) {
     undress(this.parts);
+    this.hat = theme === 'halloween' || theme === 'christmas' || (theme === 'hari-raya' && !rayaStyle(color).kurung);
     if (theme === 'halloween') this.warlock();
     else if (theme === 'christmas') this.santa();
+    else if (theme === 'hari-raya') dressRayaPerson(this.rig, color, (on, o) => this.put(on, o));
     for (const p of this.parts) p.traverse((o) => ((o as THREE.Mesh).castShadow = true));
   }
 

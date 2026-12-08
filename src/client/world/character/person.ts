@@ -217,7 +217,8 @@ export class Person {
   }
 
   setColor(color: string) {
-    this.shirt.color.set(color);
+    const was = this.shirt.color.getHex();
+    if (this.shirt.color.set(color).getHex() !== was && this.costume === 'hari-raya') this.setCostume(this.costume, true); // its clothes go by the shirt
   }
 
   get skinColor(): string {
@@ -232,11 +233,11 @@ export class Person {
     this.dress();
   }
 
-  /** Dresses up for a holiday, head to toe (see person-outfit.ts), with undead skin for Halloween. Null takes it off. */
-  setCostume(theme: Theme | null) {
-    if (theme === this.costume) return;
+  /** Dresses up for a holiday, head to toe (see person-outfit.ts), with undead skin for Halloween. Null takes it off; `again` redoes it. */
+  setCostume(theme: Theme | null, again = false) {
+    if (theme === this.costume && !again) return;
     this.costume = theme;
-    (this.outfit ??= new HolidayOutfit(this.rig)).set(theme);
+    (this.outfit ??= new HolidayOutfit(this.rig)).set(theme, `#${this.shirt.color.getHexString()}`);
     this.dress();
   }
 
@@ -245,7 +246,7 @@ export class Person {
     this.skin.color.set(SKIN_TONES[this.look.skin]);
     if (this.costume === 'halloween') this.skin.color.lerp(UNDEAD_SKIN, 0.7);
     const style = HAIR_STYLES[this.look.style];
-    this.hair.visible = !this.costume || !(style === 'Spiky' || style === 'Bun' || style === 'Curly');
+    this.hair.visible = !this.outfit?.hat || !(style === 'Spiky' || style === 'Bun' || style === 'Curly');
   }
 
   /** Hair is a set of shapes on the head (see styleHair). */
