@@ -16,7 +16,7 @@ import { keyLabels, naturalKey } from './termkeys';
 import { L } from '../i18n';
 import { termTabs } from './termtabs';
 import { chatPane } from './transcript';
-import { lastReply, selection, toClipboard } from './termcopy';
+import { copyFromTerminal, selection } from './termcopy';
 import { dictateField, dictation } from './dictate';
 import { openWorkerConfig } from './worker-config';
 import { pickFiles } from './pickfiles';
@@ -186,12 +186,7 @@ export function openTerminal(net: Net, workerId: string, onChanges?: () => void,
   const changesBtn = h('button.btn', { type: 'button', title: L.terminal.changesTip }, L.terminal.changes);
   // 📋 The agent's last reply as plain text (or what's selected, or with Shift the whole screen).
   const copyBtn = h('button.btn', { type: 'button', title: L.terminal.copyTip, 'aria-label': L.terminal.copyTip }, L.terminal.copy);
-  copyBtn.addEventListener('click', (e) => {
-    const picked = selection(term);
-    const text = picked || (e.shiftKey ? undefined : lastReply(term)) || selection((term.selectAll(), term)) || '';
-    if (!picked) term.clearSelection();
-    void toClipboard(text).then((ok) => toast(ok && text ? (picked ? L.terminal.copiedSelection : L.terminal.copied) : L.terminal.copyFailed, ok && text ? 'info' : 'warn'));
-  });
+  copyBtn.addEventListener('click', (e) => void copyFromTerminal(term, e.shiftKey, chat?.lastReply).then(([ok, picked]) => toast(ok ? (picked ? L.terminal.copiedSelection : L.terminal.copied) : L.terminal.copyFailed, ok ? 'info' : 'warn')));
   const attachBtn = h('button.btn', { type: 'button', title: L.terminal.attachTip, 'aria-label': L.terminal.attachTip }, '📎');
   const hideBtn = h('button.btn.term-hide', { type: 'button', title: L.term2.hideTip, 'aria-label': L.term2.hideLabel }, L.term2.hide);
   const closeBtn = h('button.btn.close', { title: keyLabels(L.term2.leaveTip), 'aria-label': L.term2.hideLabel }, '✕');

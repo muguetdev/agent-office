@@ -3677,6 +3677,9 @@ ${dir}/ 아래의 worktree와 office/* 브랜치를 제거합니다.
     by: '사무실 토론',
   },
   transcript: {
+    copy: '복사',
+    copyFailed: '복사하지 못했습니다',
+    steps: (n: number) => `${n}개 작업`,
     earlier: '이전 대화…',
     loading: '대화를 불러오는 중…',
     nothingSaid: '아직 나눈 대화가 없습니다',

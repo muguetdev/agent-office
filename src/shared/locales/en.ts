@@ -3658,6 +3658,9 @@ Options:
     offToast: (who: string) => `🧠 ${who} switched off workers choosing their own model`,
   },
   transcript: {
+    copy: 'Copy',
+    copyFailed: "Couldn't copy",
+    steps: (n: number) => `${n} steps`,
     earlier: 'Earlier…',
     loading: 'Loading the conversation…',
     nothingSaid: 'Nothing said yet',

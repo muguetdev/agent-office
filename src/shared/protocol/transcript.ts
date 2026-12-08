@@ -20,6 +20,8 @@ export interface ChatTool {
   name: string;
   /** The gist of its input: the command, the file, the pattern, the question. */
   input: string;
+  /** What the agent said it was for, when it said (a Bash command's description). */
+  desc?: string;
   /** What it got back, cut short; unset until it has. */
   result?: string;
   error?: boolean;

@@ -102,3 +102,35 @@ export async function toClipboard(text: string): Promise<boolean> {
     return ok;
   }
 }
+
+/**
+ * Puts text that's still on its way on the clipboard. Safari only lets a page write the clipboard
+ * inside the tap that asked for it, so the write starts now with the text promised; elsewhere it's
+ * written once it's here.
+ */
+export async function toClipboardLater(text: Promise<string>): Promise<boolean> {
+  const Item = (globalThis as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
+  if (Item && navigator.clipboard?.write && /^((?!chrome|android).)*safari/i.test(navigator.userAgent)) {
+    try {
+      await navigator.clipboard.write([new Item({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+      return !!(await text);
+    } catch {
+      /* falls through to the plain write */
+    }
+  }
+  const t = await text;
+  return !!t && toClipboard(t);
+}
+
+/**
+ * The 📋 Copy button's copy: what's selected; else the agent's last reply, word for word from its
+ * transcript when there is one (`fromTranscript`) or read off the screen; with `whole`, the screen.
+ * Says whether it got to the clipboard, and whether it was a selection.
+ */
+export async function copyFromTerminal(term: Terminal, whole: boolean, fromTranscript?: () => Promise<string | undefined>): Promise<[boolean, boolean]> {
+  const picked = selection(term);
+  if (!picked && !whole && fromTranscript) return [await toClipboardLater(fromTranscript().then((t) => t ?? lastReply(term) ?? '')), false];
+  const text = picked || (whole ? undefined : lastReply(term)) || selection((term.selectAll(), term)) || '';
+  if (!picked) term.clearSelection();
+  return [!!text && (await toClipboard(text)), !!picked];
+}

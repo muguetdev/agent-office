@@ -3666,6 +3666,9 @@ Opções:
     offToast: (who: string) => `🧠 ${who} desligou a troca automática de modelo dos workers`,
   },
   transcript: {
+    copy: 'Copiar',
+    copyFailed: 'Não deu para copiar',
+    steps: (n: number) => `${n} ações`,
     earlier: 'Anteriores…',
     loading: 'Carregando a conversa…',
     nothingSaid: 'Nada foi dito ainda',

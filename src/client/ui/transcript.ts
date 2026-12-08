@@ -5,13 +5,14 @@
 import './transcript.css';
 import type { Net } from '../net';
 import { store } from '../state';
-import { h, timeAgo } from './dom';
+import { h, timeAgo, toast } from './dom';
 import { markdown } from './markdown';
 import { dictateField } from './dictate';
 import type { ChatItem, ServerMsg, WorkerInfo } from '../../shared/protocol';
 import { isAsleep } from '../../shared/status';
 import { resolvedProvider } from './provider';
 import { L } from '../i18n';
+import { toClipboard } from './termcopy';
 
 /** Within this many pixels of the bottom counts as reading the latest, so new items keep the view there. */
 const STUCK_PX = 48;
@@ -33,6 +34,8 @@ export interface TranscriptPane {
   show(): void;
   /** Hidden behind another tab: stop following. */
   hide(): void;
+  /** The agent's last reply, word for word from its transcript (fetched first if the tab hasn't been opened). */
+  lastReply(): Promise<string | undefined>;
   dispose(): void;
 }
 
@@ -47,6 +50,91 @@ function toolLabel(name: string): string {
 function firstLine(s: string): string {
   const line = s.split('\n')[0];
   return line.length > 90 ? `${line.slice(0, 90)}…` : line;
+}
+
+/** A small 📋 that puts `text()` on the clipboard and says so. */
+function copyButton(text: () => string, cls = 'chat-copy'): HTMLElement {
+  const b = h(`button.${cls}`, { type: 'button', title: L.transcript.copy, 'aria-label': L.transcript.copy }, '📋');
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const t = text();
+    void toClipboard(t).then((ok) => {
+      if (ok && t) {
+        b.textContent = '✓';
+        b.classList.add('done');
+        setTimeout(() => ((b.textContent = '📋'), b.classList.remove('done')), 1400);
+      } else toast(L.transcript.copyFailed, 'warn');
+    });
+  });
+  return b;
+}
+
+/** The agent's words, with a 📋 on each code block (the code alone, as written) and one on the whole message. */
+function agentMessage(text: string, when: Record<string, string>): HTMLElement {
+  const body = markdown(text);
+  for (const pre of body.querySelectorAll('pre')) {
+    const wrap = h('div.chat-code');
+    pre.replaceWith(wrap);
+    wrap.append(pre, copyButton(() => pre.textContent ?? '', 'chat-copy.code'));
+  }
+  return h('div.chat-msg.agent', when, body, h('div.chat-msg-tools', {}, copyButton(() => text)));
+}
+
+/** A run of tool calls one after another, as one line that opens up: "🔧 9 steps · 💻 6 🔍 2", or the one running now. */
+class ToolRun {
+  readonly el: HTMLDetailsElement;
+  private readonly list = h('div.chat-run-list');
+  private readonly head = h('span.chat-run-head');
+  private readonly tail = h('span.chat-run-tail');
+  readonly items = new Map<string, ChatItem>();
+  private readonly rows = new Map<string, HTMLElement>();
+
+  constructor() {
+    this.el = h('details.chat-run', {}, h('summary', {}, this.head, this.tail), this.list) as HTMLDetailsElement;
+  }
+
+  /** Puts in (or replaces) a tool call, at the end or the start of the run. */
+  put(item: ChatItem, where: 'end' | 'start' = 'end') {
+    const row = toolRow(item);
+    const old = this.rows.get(item.id);
+    if (old) {
+      if (old instanceof HTMLDetailsElement && old.open) (row as HTMLDetailsElement).open = true;
+      old.replaceWith(row);
+    } else if (where === 'end') this.list.append(row);
+    else this.list.prepend(row);
+    this.rows.set(item.id, row);
+    this.items.set(item.id, item);
+    this.sum();
+  }
+
+  private sum() {
+    const tools = [...this.list.children].map((r) => this.items.get((r as HTMLElement).dataset.id ?? '')!).filter(Boolean).map((i) => i.tool!);
+    const running = tools.find((t) => t.result === undefined);
+    const failed = tools.filter((t) => t.error).length;
+    this.el.classList.toggle('running', !!running);
+    this.el.classList.toggle('single', tools.length === 1);
+    if (tools.length === 1 || running) {
+      const t = running ?? tools[0];
+      this.head.replaceChildren(h('span.chat-tool-icon', {}, TOOL_ICON[t.name] ?? '🔧'), h('span.chat-tool-name', { title: t.name }, toolLabel(t.name)), h(t.desc ? 'span.chat-tool-gist.desc' : 'span.chat-tool-gist', { title: t.input }, t.desc ?? firstLine(t.input)));
+    } else {
+      const counts = new Map<string, number>();
+      for (const t of tools) counts.set(TOOL_ICON[t.name] ?? '🔧', (counts.get(TOOL_ICON[t.name] ?? '🔧') ?? 0) + 1);
+      this.head.replaceChildren(h('span.chat-run-count', {}, L.transcript.steps(tools.length)), ...[...counts].map(([icon, n]) => h('span.chat-run-chip', {}, `${icon} ${n}`)));
+    }
+    const mark = running ? h('span.chat-tool-mark.running', { title: L.transcript.running }, tools.length > 1 ? `${tools.length}` : '') : failed ? h('span.chat-tool-mark.failed', { title: L.transcript.failed }, failed > 1 || tools.length > 1 ? `✗ ${failed}` : '✗') : h('span.chat-tool-mark.ok', { title: L.transcript.done }, '✓');
+    this.tail.replaceChildren(mark);
+  }
+}
+
+/** One tool call: what it ran, and what came back, each with a 📋. */
+function toolRow(item: ChatItem): HTMLElement {
+  const t = item.tool!;
+  const mark = t.result === undefined ? h('span.chat-tool-mark.running', { title: L.transcript.running }) : t.error ? h('span.chat-tool-mark.failed', { title: L.transcript.failed }, '✗') : h('span.chat-tool-mark.ok', { title: L.transcript.done }, '✓');
+  const summary = h('summary', {}, h('span.chat-tool-icon', {}, TOOL_ICON[t.name] ?? '🔧'), h('span.chat-tool-name', { title: t.name }, toolLabel(t.name)), h(t.desc ? 'span.chat-tool-gist.desc' : 'span.chat-tool-gist', { title: t.input }, t.desc ?? firstLine(t.input)), mark);
+  const block = (text: string, cls: string) => h('div.chat-code', {}, h('pre', { class: cls }, text), copyButton(() => text, 'chat-copy.code'));
+  const body = h('div.chat-tool-body', {}, block(t.input, 'chat-tool-input'), t.result !== undefined ? block(t.result || L.transcript.noOutput, t.error ? 'chat-tool-result failed' : 'chat-tool-result') : null);
+  return h('details.chat-tool', { title: new Date(item.at).toLocaleString(), 'data-id': item.id }, summary, body);
 }
 
 export function transcriptPane(net: Net, workerId: string, opts: TranscriptPaneOptions): TranscriptPane {
@@ -73,31 +161,81 @@ export function transcriptPane(net: Net, workerId: string, opts: TranscriptPaneO
   const stuck = () => log.scrollHeight - log.scrollTop - log.clientHeight < STUCK_PX;
   const toBottom = () => (log.scrollTop = log.scrollHeight);
 
-  /** The row for an item: a bubble, a tool call that opens up, or a note between them. */
+  /** Every item by id, in order, for the copy of the last reply. */
+  const byId = new Map<string, ChatItem>();
+  /** The run each tool call sits in. */
+  const runOf = new Map<string, ToolRun>();
+  const runs = new WeakMap<Element, ToolRun>();
+
+  /** The row for an item that isn't a tool call: a bubble, or a note between them. */
   const render = (item: ChatItem): HTMLElement => {
     const when = { title: new Date(item.at).toLocaleString() };
-    if (item.role === 'tool' && item.tool) {
-      const t = item.tool;
-      const mark = t.result === undefined ? h('span.chat-tool-mark.running', { title: L.transcript.running }, '⏳') : t.error ? h('span.chat-tool-mark.failed', { title: L.transcript.failed }, '✗') : h('span.chat-tool-mark.ok', { title: L.transcript.done }, '✓');
-      const summary = h('summary', {}, h('span.chat-tool-icon', {}, TOOL_ICON[t.name] ?? '🔧'), h('span.chat-tool-name', { title: t.name }, toolLabel(t.name)), h('span.chat-tool-gist', {}, firstLine(t.input)), mark);
-      const body = h('div.chat-tool-body', {}, h('pre', {}, t.input), t.result !== undefined ? h('pre.chat-tool-result', { class: t.error ? 'failed' : '' }, t.result || L.transcript.noOutput) : null);
-      return h('details.chat-tool', when, summary, body);
-    }
-    if (item.role === 'agent') return h('div.chat-msg.agent', when, markdown(item.text ?? ''));
+    if (item.role === 'agent') return agentMessage(item.text ?? '', when);
     if (item.role === 'note') return h('div.chat-note', when, item.note === 'interrupted' ? L.transcript.interrupted : (item.text ?? ''));
     return h('div.chat-msg.you', when, item.text ?? '');
   };
 
-  const add = (items: ChatItem[], where: 'end' | 'start') => {
-    const frag = document.createDocumentFragment();
-    for (const item of items) {
-      const row = render(item);
-      rows.set(item.id, row);
-      frag.append(row);
-    }
-    if (where === 'end') log.append(frag);
-    else older.after(frag);
+  const newRun = (): ToolRun => {
+    const run = new ToolRun();
+    runs.set(run.el, run);
+    return run;
   };
+
+  /** Items in order at the end of the log; tool calls one after another share a run. */
+  const append = (list: ChatItem[]) => {
+    for (const item of list) {
+      byId.set(item.id, item);
+      if (item.role === 'tool' && item.tool) {
+        const lastEl = log.lastElementChild;
+        let run = lastEl ? runs.get(lastEl) : undefined;
+        if (!run) log.append((run = newRun()).el);
+        run.put(item);
+        runOf.set(item.id, run);
+      } else {
+        const row = render(item);
+        rows.set(item.id, row);
+        log.append(row);
+      }
+    }
+  };
+
+  /** Older items before the first: built backwards from the top, so a run carries on across the seam. */
+  const prepend = (list: ChatItem[]) => {
+    for (const item of [...list].reverse()) {
+      byId.set(item.id, item);
+      const top = older.nextElementSibling;
+      if (item.role === 'tool' && item.tool) {
+        let run = top ? runs.get(top) : undefined;
+        if (!run) older.after((run = newRun()).el);
+        run.put(item, 'start');
+        runOf.set(item.id, run);
+      } else {
+        const row = render(item);
+        rows.set(item.id, row);
+        older.after(row);
+      }
+    }
+  };
+
+  const clear = () => {
+    for (const el of [...log.children]) if (el !== older && el !== empty) el.remove();
+    rows.clear();
+    byId.clear();
+    runOf.clear();
+  };
+
+  /** The agent's words since the last thing a person sent, in order. */
+  const lastReplyText = (): string | undefined => {
+    const all = [...byId.values()];
+    let i = all.length - 1;
+    while (i >= 0 && all[i].role !== 'agent') i--;
+    if (i < 0) return undefined;
+    const parts: string[] = [];
+    for (; i >= 0 && all[i].role !== 'you'; i--) if (all[i].role === 'agent' && all[i].text) parts.unshift(all[i].text!.trim());
+    return parts.join('\n\n') || undefined;
+  };
+  /** Waiting on the first `reset` after an attach made only to read the last reply. */
+  let waiters: (() => void)[] = [];
 
   const onMsg = (msg: ServerMsg) => {
     if (msg.t === 'transcript.none') {
@@ -109,26 +247,26 @@ export function transcriptPane(net: Net, workerId: string, opts: TranscriptPaneO
     if (msg.t !== 'transcript.items' || msg.workerId !== workerId) return;
     const { items, mode } = msg;
     if (mode === 'reset') {
-      for (const row of rows.values()) row.remove();
-      rows.clear();
+      clear();
       more = !!msg.more;
       first = items[0];
       empty.classList.toggle('hidden', items.length > 0);
       if (!items.length) empty.textContent = L.transcript.nothingSaid;
-      add(items, 'end');
+      append(items);
       older.classList.toggle('hidden', !more);
       requestAnimationFrame(toBottom);
+      for (const w of waiters.splice(0)) w();
     } else if (mode === 'append') {
       const follow = stuck();
       empty.classList.add('hidden');
-      add(items, 'end');
+      append(items);
       first ??= items[0];
       if (follow) requestAnimationFrame(toBottom);
     } else if (mode === 'prepend') {
       loading = false;
       older.toggleAttribute('disabled', false);
       const before = log.scrollHeight;
-      add(items, 'start');
+      prepend(items);
       if (items.length) first = items[0];
       more = !!msg.more;
       older.classList.toggle('hidden', !more);
@@ -137,10 +275,16 @@ export function transcriptPane(net: Net, workerId: string, opts: TranscriptPaneO
     } else if (mode === 'patch') {
       const follow = stuck();
       for (const item of items) {
+        if (!byId.has(item.id)) continue;
+        byId.set(item.id, item);
+        const run = runOf.get(item.id);
+        if (run) {
+          run.put(item);
+          continue;
+        }
         const old = rows.get(item.id);
         if (!old) continue;
         const row = render(item);
-        if (old instanceof HTMLDetailsElement && old.open) (row as HTMLDetailsElement).open = true;
         old.replaceWith(row);
         rows.set(item.id, row);
       }
@@ -209,6 +353,19 @@ export function transcriptPane(net: Net, workerId: string, opts: TranscriptPaneO
     dispose() {
       if (shown) net.send({ t: 'transcript.detach', workerId });
       shown = false;
+      for (const w of waiters.splice(0)) w();
+    },
+    async lastReply() {
+      if (shown || byId.size) return lastReplyText();
+      // Not opened yet: follow it just long enough for its latest items.
+      const got = new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        setTimeout(resolve, 4000);
+      });
+      net.send({ t: 'transcript.attach', workerId });
+      await got;
+      if (!shown) net.send({ t: 'transcript.detach', workerId });
+      return lastReplyText();
     },
   };
 }

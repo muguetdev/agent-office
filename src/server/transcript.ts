@@ -52,6 +52,12 @@ export function toolGist(name: string, input: unknown): string {
   return cut(gist, INPUT_MAX);
 }
 
+/** What the agent said a tool call was for (Bash's `description`), when it said: a person reads that before the command. */
+export function toolDesc(input: unknown): { desc?: string } {
+  const d = input && typeof input === 'object' ? (input as Record<string, unknown>).description : undefined;
+  return typeof d === 'string' && d.trim() ? { desc: cut(d.trim(), 200) } : {};
+}
+
 /**
  * Turns a worker's transcript into chat items as the file grows. `read()` takes in what's new and
  * says which items were added and which already-sent ones changed (a tool's result came back).
@@ -115,7 +121,7 @@ export class TranscriptLog {
         if (!b || typeof b !== 'object') continue;
         if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) this.push(added, { id: `${id}-${n++}`, at, role: 'agent', text: b.text });
         else if (b.type === 'tool_use' && typeof b.name === 'string') {
-          const item: ChatItem = { id: typeof b.id === 'string' ? b.id : `${id}-${n++}`, at, role: 'tool', tool: { name: b.name, input: toolGist(b.name, b.input) } };
+          const item: ChatItem = { id: typeof b.id === 'string' ? b.id : `${id}-${n++}`, at, role: 'tool', tool: { name: b.name, input: toolGist(b.name, b.input), ...toolDesc(b.input) } };
           if (typeof b.id === 'string') this.pending.set(b.id, item);
           this.push(added, item);
         }

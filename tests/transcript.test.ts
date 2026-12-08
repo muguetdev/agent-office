@@ -36,6 +36,7 @@ test('prompts, replies and tool calls become chat items, and a tool result fills
   assert.equal(patched.length, 0);
   const tool = added[2].tool!;
   assert.equal(tool.input, 'npm test');
+  assert.equal(tool.desc, 'Run tests', "what the agent said the command was for, to read before the command");
   assert.equal(tool.result, '12 passing');
   assert.equal(tool.error, undefined);
   assert.equal(added[2].id, 'tu-1');
