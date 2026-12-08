@@ -6,6 +6,7 @@
  * helper moves along to another (or, with none free, waits off the floor until one is).
  */
 import type { WorkerHelper, WorkerInfo } from '../../../shared/protocol';
+import { decorTheme } from '../../../shared/theme';
 import { isAsleep } from '../../../shared/status';
 import type { Ctx } from '../../core/context';
 import { seatBuilt } from '../../core/floors';
@@ -125,7 +126,7 @@ export function installHelpers(ctx: Ctx, deps: HelpersDeps) {
         const desk = freeDesk(parent.deskId);
         if (!desk) continue; // no free desk: it shows once one is
         const model = new Worker(L.helpers.name(parent.name), parent.color);
-        model.setCostume(store.theme.active);
+        model.setCostume(decorTheme(store.theme.active));
         const laptop = new Laptop(world.device);
         laptop.setPlaceholder(`🤖 ${helper.description}`);
         v = { parentId: parent.id, helper, model, laptop, deskId: desk.def.id };

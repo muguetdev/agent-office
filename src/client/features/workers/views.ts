@@ -9,6 +9,7 @@ import { FLOOR, WING, beanbagsOut, deskBuilt, vacantSeats, wingMinZ, wingRowZ } 
 import { OFFICE_PLAN } from '../../../shared/maps';
 import { MEETING_PATTERNS } from '../../../shared/meetings';
 import type { WorkerInfo, WorkerTask } from '../../../shared/protocol';
+import { decorTheme } from '../../../shared/theme';
 import { workerPr } from '../../../shared/status';
 import type { Ctx } from '../../core/context';
 import type { CoreState } from '../../core/ctx';
@@ -124,7 +125,7 @@ export function installWorkerViews(ctx: Ctx, core: CoreState, parts: WorkerViews
         departures.vacate(w.deskId);
         sendoffs.vacate(w.deskId);
         const model = new Worker(w.name, w.color);
-        model.setCostume(store.theme.active);
+        model.setCostume(decorTheme(store.theme.active));
         model.setOutfit(plan().agents.outfit === 'peasant' ? 'peasant' : null);
         model.setAge(ageOf(w));
         desk.seatAnchor.add(model.root);
@@ -375,10 +376,11 @@ export function installWorkerViews(ctx: Ctx, core: CoreState, parts: WorkerViews
 
   /**
    * Dresses the building up for the holiday it's set to (⚙️ Settings), or takes it all down: the sky and
-   * the decorations, the dog, your hands and your character, everyone else, and every worker.
+   * the decorations, the dog, your hands and your character, everyone else, and every worker. The Neon HQ
+   * look is no holiday: it dresses the office itself (features/neon), and nobody here.
    */
   function dressUp() {
-    const theme = store.theme.active;
+    const theme = decorTheme(store.theme.active);
     holiday.set(theme);
     sky.setTheme(theme);
     parts.dog.setCostume(theme);

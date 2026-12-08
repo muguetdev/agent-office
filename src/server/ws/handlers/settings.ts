@@ -92,9 +92,11 @@ export const settingsHandlers = {
         ? L.srv.halloween(who)
         : msg.pick === 'christmas'
           ? L.srv.christmas(who)
-          : msg.pick === 'off'
-            ? L.srv.decorDown(who)
-            : L.srv.decorCalendar(who, now === 'halloween' ? L.srv.seasonHalloween : now ? L.srv.seasonChristmas : undefined),
+          : msg.pick === 'neon'
+            ? L.srv.neon(who)
+            : msg.pick === 'off'
+              ? L.srv.decorDown(who)
+              : L.srv.decorCalendar(who, now === 'halloween' ? L.srv.seasonHalloween : now ? L.srv.seasonChristmas : undefined),
     );
   },
   'sky.clock'(ctx, c, msg) {

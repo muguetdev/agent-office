@@ -1,0 +1,10 @@
+/* Neon HQ's purple dusk (features/neon), over the office and under the HUD: the office's lit surfaces are
+   lit from indoors too (features/lamplight), so the cast comes from a grade over the whole view. */
+#neon-grade {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2.5s ease;
+  background:
+    radial-gradient(130% 70% at 50% -8%, rgba(255, 42, 109, .45), transparent 62%),
+    linear-gradient(180deg, rgba(66, 26, 102, .55) 0%, rgba(38, 12, 66, .6) 45%, rgba(12, 4, 30, .78) 100%);
+  mix-blend-mode: multiply;
+}
+#neon-grade.on { opacity: 1; }

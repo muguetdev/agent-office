@@ -162,7 +162,9 @@ export function openSettings(net: Net, settings: Settings, onChange: (s: Setting
         ? L.settings.halloweenNote
         : active === 'christmas'
           ? L.settings.christmasNote
-          : L.settings.noDecorations;
+          : active === 'neon'
+            ? L.settings.neonNote
+            : L.settings.noDecorations;
     const how = pick === 'auto' ? L.settings.byCalendar : '';
     themeNote.textContent = `${now}${how} ${L.settings.sameForAll(by ? `${by}${at ? ` ${timeAgo(at)}` : ''}` : undefined)}`;
   };

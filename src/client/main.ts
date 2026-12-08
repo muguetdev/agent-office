@@ -64,6 +64,7 @@ import { installRooftop } from './features/rooftop';
 import { installSeating } from './features/seating';
 import { installSmoke } from './features/smoke';
 import { installLamplight } from './features/lamplight';
+import { installNeon } from './features/neon';
 import { installTelescope } from './features/telescope';
 import { installTv } from './features/tv';
 import { installVoice } from './features/voice';
@@ -201,6 +202,7 @@ installHelpers(ctx, { arrivals: parts.views.arrivals, departures: parts.views.de
 installCodeLive(ctx);
 installParty(ctx, { danceParty: gong.danceParty, dog: parts.dog, djAt: parts.rooftop.djAt, lights: parts.stage });
 installServerFloor(ctx, { lights: parts.stage });
+installNeon(ctx, { lights: parts.stage });
 installBreaks(ctx, parts);
 installMinimap(ctx, parts);
 installBuilding(ctx, parts);
