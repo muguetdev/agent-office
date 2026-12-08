@@ -2,6 +2,7 @@ import './ui.css';
 import { isDocPath, resolveDocLink, type DocFile, type DocList, type DocText } from '../../../shared/docs';
 import { clip, h, openModal, setDoing, timeAgo, toast } from '../../ui/dom';
 import { markdownFile } from '../../ui/markdown';
+import { renderMermaid } from '../../ui/mermaid';
 import { L } from '../../i18n';
 
 // The bookshelf: every Markdown file in the floor's project, to read without leaving the office.
@@ -323,6 +324,7 @@ export function openBookshelf(deps: ShelfDeps) {
     const body = doc.text.trim() ? markdownFile(doc.text) : h('div.md', {}, h('p.none', {}, L.books.empty));
     wire(body, path);
     page.replaceChildren(body);
+    void renderMermaid(body);
     const dir = path.slice(0, path.length - nameOf(path).length);
     crumbs.replaceChildren(dir ? h('span.dir', {}, dir) : '', nameOf(path));
     crumbs.title = path;

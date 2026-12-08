@@ -1868,6 +1868,8 @@ Opções:
     asOf: (time: string) => `Às ${time}`,
   },
   markdown: {
+    diagram: 'Diagrama',
+    diagramFailed: "Não deu para desenhar este diagrama: o código dele está logo abaixo.",
     alerts: { NOTE: 'ℹ️ Nota', TIP: '💡 Dica', IMPORTANT: '❗ Importante', WARNING: '⚠️ Atenção', CAUTION: '🛑 Cuidado' },
     noDescription: 'Nenhuma descrição.',
   },

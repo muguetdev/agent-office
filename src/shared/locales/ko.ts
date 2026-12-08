@@ -1878,6 +1878,8 @@ GitHub CLI 로그인, 층으로 복제할 저장소 선택. --projects나 --proj
     asOf: (time: string) => `${time} 기준`,
   },
   markdown: {
+    diagram: '다이어그램',
+    diagramFailed: "이 다이어그램을 그릴 수 없습니다. 아래에 원본이 있습니다.",
     alerts: { NOTE: 'ℹ️ 참고', TIP: '💡 팁', IMPORTANT: '❗ 중요', WARNING: '⚠️ 경고', CAUTION: '🛑 주의' } as Record<string, string>,
     noDescription: '설명이 없습니다.',
   },

@@ -1859,6 +1859,8 @@ Options:
     asOf: (time: string) => `As of ${time}`,
   },
   markdown: {
+    diagram: 'Diagram',
+    diagramFailed: "This diagram couldn't be drawn: its source is below.",
     alerts: { NOTE: 'ℹ️ Note', TIP: '💡 Tip', IMPORTANT: '❗ Important', WARNING: '⚠️ Warning', CAUTION: '🛑 Caution' } as Record<string, string>,
     noDescription: 'No description provided.',
   },

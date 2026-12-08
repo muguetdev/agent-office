@@ -48,6 +48,7 @@
     "concurrently": "^10.0.6",
     "dompurify": "^3.4.17",
     "marked": "^18.0.14",
+    "mermaid": "12.4.1",
     "playwright-core": "^1.63.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
