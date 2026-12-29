@@ -76,6 +76,8 @@ net.onMessage((msg) => {
       offTheRoof();
       pendingFloor();
       void refreshPush();
+      // The ⚙️ 🖥️ Own machine row shows only once the office says how its machines host is set up.
+      net.send({ t: 'machines.get' });
       // After a reconnect the server has forgotten which terminal we had open, and what we're doing.
       sendDoing(true);
       const openId = openTerminalFor();
@@ -84,6 +86,10 @@ net.onMessage((msg) => {
       if (watching && store.workers.has(watching.workerId)) net.send({ t: 'changes.watch', ...watching });
       break;
     }
+    case 'me':
+      // Made an admin, or not one any more: what you may do with machines changes.
+      net.send({ t: 'machines.get' });
+      break;
     case 'floor.enter':
       offTheRoof();
       break;
