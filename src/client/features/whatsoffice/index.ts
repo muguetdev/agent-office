@@ -1,7 +1,7 @@
 /**
  * WhatsOffice over the workers' heads (WorkerInfo.inbox, see server/whatsoffice/): 📬 and how many
  * messages one hasn't read yet, shaking a little; or, once it's read them, 💬 and who it's been
- * talking to, for a while after. The conversations are in each worker's 💬 WhatsOffice tab.
+ * talking to (or the #group it's been talking in), for a while after. The conversations are in each worker's 💬 WhatsOffice tab.
  */
 import type * as THREE from 'three';
 import type { Ctx } from '../../core/context';
@@ -29,7 +29,7 @@ export function installWhatsOffice(ctx: Ctx, deps: WhatsOfficeDeps) {
       const inbox = store.workers.get(id)?.inbox;
       const unread = !!inbox?.unread;
       const talking = !!inbox?.last && now - inbox.last.at < RECENT_MS;
-      const label = unread ? L.whatsoffice.unread(inbox!.unread) : talking ? L.whatsoffice.talking(inbox!.last!.name, inbox!.last!.floor) : '';
+      const label = unread ? L.whatsoffice.unread(inbox!.unread) : !talking ? '' : inbox!.last!.group ? L.whatsoffice.talkingGroup(inbox!.last!.name) : L.whatsoffice.talking(inbox!.last!.name, inbox!.last!.floor);
       const b = badges.get(id);
       if (b && (b.on !== v.model.root || b.label !== label)) {
         b.on.remove(b.sprite);

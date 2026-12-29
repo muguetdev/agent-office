@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import type { WoMember, WoMessage, WoThread, WorkerInfo } from '../../shared/protocol.js';
 import { isBusy } from '../../shared/status.js';
 import { findWorker } from '../office-workers.js';
+import { WoGroups, type Group } from './groups.js';
 
 /** The most conversations kept (the quietest go first), messages each, and characters a message. */
 export const MAX_THREADS = 300;
@@ -63,6 +64,8 @@ interface Thread {
 
 export interface WoData {
   threads: Thread[];
+  /** Its groups (see groups.ts). */
+  groups?: Group[];
 }
 
 /** Someone a worker can message. */
@@ -112,12 +115,27 @@ export class WhatsOffice {
   /** Workers being told right now: telling one tells everyone it changed, which comes back here. */
   private telling = new Set<string>();
   private now: () => number;
+  /** The groups (#backend, #incident-42), told and shown with the pair conversations. */
+  readonly groups: WoGroups;
 
   constructor(
     private deps: WoDeps,
     saved?: WoData,
   ) {
     this.now = deps.now ?? Date.now;
+    this.groups = new WoGroups(
+      {
+        now: () => this.now(),
+        may: (owner, floor) => deps.may(owner, floor),
+        floor: (id) => deps.floor(id),
+        party: (p) => this.party(p),
+        find: (me, to) => this.find(me, to),
+        changed: () => this.changed(),
+        show: (p) => this.show({ floor: p.floor, id: p.id }),
+        tell: (p) => this.tell({ floor: p.floor, id: p.id }),
+      },
+      saved?.groups,
+    );
     for (const t of saved?.threads ?? []) if (t?.id && Array.isArray(t.members) && t.members.length === 2 && Array.isArray(t.messages)) this.threads.set(t.id, { ...t, dropped: t.dropped ?? 0 });
   }
 
@@ -180,8 +198,8 @@ export class WhatsOffice {
   }
 
   /**
-   * What's waiting for `me`: every unread message, by conversation, marked read now. With `from`
-   * (as for send), that conversation's latest `last` messages instead, read or not.
+   * What's waiting for `me`: every unread message, by conversation (its groups' too), marked read
+   * now. With `from` (as for send), that conversation's latest `last` messages instead, read or not.
    */
   read(me: Party, from?: string, last = 30): { conversations: { with: string; address: string; messages: { from: string; text: string; at: string }[] }[] } | string {
     const pick: Thread[] = [];
@@ -210,6 +228,8 @@ export class WhatsOffice {
       this.changed();
       this.show(me);
     }
+    const inGroups = from ? [] : this.groups.read(me);
+    if (typeof inGroups !== 'string') conversations.push(...inGroups);
     return { conversations };
   }
 
@@ -251,6 +271,13 @@ export class WhatsOffice {
         if (t.at > recent) this.show(m);
       }
     }
+    const seen = new Set<string>();
+    for (const { p, at, untold } of this.groups.everyone()) {
+      if (seen.has(keyOf(p)) || (!untold && at <= recent)) continue;
+      seen.add(keyOf(p));
+      if (untold) this.tell(p);
+      if (at > recent) this.show(p);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------
@@ -260,6 +287,7 @@ export class WhatsOffice {
     return [...this.deps.floors()].filter((f) => this.deps.may(owner, f.id));
   }
 
+  /** A worker in the office, where it is. */
   private party(p: Party): { floor: WoFloor; w: WorkerInfo } | undefined {
     const floor = this.deps.floor(p.floor);
     const w = floor?.workers.get(p.id);
@@ -318,7 +346,8 @@ export class WhatsOffice {
       const m = t.members.find((x) => is(x, p));
       if (m && t.dropped + t.messages.length > m.told) waiting.push({ t, m });
     }
-    if (!waiting.length) return;
+    const groups = this.groups.waiting(p);
+    if (!waiting.length && !groups.length) return;
     const { floor, w } = found;
     // In the middle of a turn, or waiting on a person: it hears once that's over.
     if (isBusy(w.status)) return;
@@ -329,13 +358,14 @@ export class WhatsOffice {
       const other = t.members.find((x) => !is(x, p))!;
       from.push(`${other.name} (${other.floorName})`);
     }
-    const line = `📬 WhatsOffice: ${n > 0 ? n : 'new'} message${n === 1 ? '' : 's'} from ${from.join(', ')}. Read them with the read_messages tool (or \`whatsoffice read\`) and answer with send_message.`;
+    const line = tellLine(n, from, groups);
     this.telling.add(key);
     try {
       let err = floor.workers.prompt(w.id, line, '📬');
       if (err) err = floor.workers.resume(w.id, line);
       if (err) return;
       for (const { t, m } of waiting) m.told = t.dropped + t.messages.length;
+      for (const g of groups) g.mark();
       this.changed();
     } finally {
       this.telling.delete(key);
@@ -347,7 +377,7 @@ export class WhatsOffice {
     const found = this.party(p);
     if (!found) return;
     let unread = 0;
-    let last: { name: string; floor: string; at: number } | undefined;
+    let last: { name: string; floor: string; at: number; group?: true } | undefined;
     for (const t of this.threads.values()) {
       const m = t.members.find((x) => is(x, p));
       if (!m) continue;
@@ -355,6 +385,9 @@ export class WhatsOffice {
       const other = t.members.find((x) => !is(x, p))!;
       if (!last || t.at > last.at) last = { name: other.name, floor: other.floorName, at: t.at };
     }
+    const g = this.groups.inbox(p);
+    unread += g.unread;
+    if (g.last && (!last || g.last.at > last.at)) last = { name: g.last.name, floor: '', at: g.last.at, group: true };
     const next = unread || (last && this.now() - last.at < RECENT_MS) ? { unread, ...(last ? { last } : {}) } : undefined;
     if (JSON.stringify(next) === JSON.stringify(found.w.inbox)) return;
     if (next) found.w.inbox = next;
@@ -363,6 +396,26 @@ export class WhatsOffice {
   }
 
   private changed() {
-    this.deps.save({ threads: [...this.threads.values()] });
+    this.deps.save({ threads: [...this.threads.values()], groups: this.groups.data() });
   }
+}
+
+/**
+ * The one line that tells a worker what's waiting: `n` pair messages from `from`, and its groups'
+ * (new messages, or that it was added). With pair messages alone it reads as it always has.
+ */
+function tellLine(n: number, from: string[], groups: ReturnType<WoGroups['waiting']>): string {
+  const inGroups = groups.filter((g) => g.n > 0);
+  const total = n + inGroups.reduce((a, g) => a + g.n, 0);
+  const counted = from.length > 0 || inGroups.length > 1;
+  const parts: string[] = [];
+  if (from.length) parts.push(`${inGroups.length ? `${n > 0 ? n : 'new'} ` : ''}from ${from.join(', ')}`);
+  if (inGroups.length) parts.push(inGroups.map((g) => `${counted ? `${g.n} ` : ''}in #${g.name}`).join(', '));
+  const what = `${total > 0 ? total : 'new'} message${total === 1 ? '' : 's'}`;
+  const head = !parts.length ? '' : from.length && inGroups.length ? `${what}: ${parts.join(' and ')}.` : inGroups.length > 1 ? `${what}: ${parts[0]}.` : `${what} ${parts[0]}.`;
+  const added = groups.filter((g) => g.invitedBy).map((g) => `${g.invitedBy} added you to #${g.name}${g.topic ? ` (${g.topic})` : ''}.`);
+  const how = groups.length
+    ? 'Read them with the read_messages tool (or `whatsoffice read`) and answer with send_message (to: "#group" for a group).'
+    : 'Read them with the read_messages tool (or `whatsoffice read`) and answer with send_message.';
+  return `📬 WhatsOffice: ${[head, ...added].filter(Boolean).join(' ')} ${how}`;
 }

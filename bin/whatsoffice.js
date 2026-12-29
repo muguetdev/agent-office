@@ -6,11 +6,13 @@
 // address and token in AGENT_OFFICE_HOOK_URL, AGENT_OFFICE_WORKER_ID and AGENT_OFFICE_HOOK_TOKEN;
 // this talks to the /office/chat endpoint with them (src/server/hooks/office-chat.ts). The same calls
 // are MCP tools (list_contacts, send_message, read_messages) in the office's MCP server
-// (bin/office-workers.js mcp). Plain Node, no build step, no dependencies.
+// (bin/office-workers.js mcp). Groups (#backend, #incident-42) are in whatsoffice-groups.js.
+// Plain Node, no build step, no dependencies.
 
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { send, UsageError } from './office-machine.js';
+import { GROUP_INSTRUCTIONS, GROUP_TOOLS, GROUP_USAGE, groupCommand, postedTo, runGroupTool } from './whatsoffice-groups.js';
 
 const USAGE = `Usage:
   whatsoffice contacts [--json]         who you can message: every agent on the floors you may
@@ -19,7 +21,8 @@ const USAGE = `Usage:
   …your message…                        message a worker (or --message "…"); its answer waits
   EOF                                   for you, and the office tells you when it comes
   whatsoffice read [name@floor]         read what's waiting for you (marks it read); with a
-                                        worker, your conversation with it`;
+                                        worker, your conversation with it
+${GROUP_USAGE}`;
 
 const ENV = ['AGENT_OFFICE_HOOK_URL', 'AGENT_OFFICE_WORKER_ID', 'AGENT_OFFICE_HOOK_TOKEN'];
 /** How long each call may take: the office answers straight away (the other side reads later). */
@@ -39,7 +42,7 @@ export async function chatCall(what, body, io) {
   url.searchParams.set('worker', office.worker);
   const headers = { authorization: `Bearer ${office.token}` };
   const req =
-    what === 'contacts'
+    what === 'contacts' || what === 'groups'
       ? { method: 'GET', url: url.href, headers, timeout: TIMEOUT_MS }
       : { method: 'POST', url: url.href, headers: { ...headers, 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(body ?? {})), timeout: TIMEOUT_MS };
   const res = await (io.send ?? send)(req);
@@ -88,14 +91,16 @@ export const CHAT_TOOLS = [
     name: 'send_message',
     title: 'Message a worker',
     description:
-      "Sends a message to another worker in the office (on any floor), in your conversation with it: a question about how something in its project works, what you need from it for an integration, or your answer to what it asked. It reads it when it's free; its answer waits for you, and the office tells you when it comes (📬 …), so carry on with what you can meanwhile.",
+      "Sends a message to another worker in the office (on any floor), in your conversation with it: a question about how something in its project works, what you need from it for an integration, or your answer to what it asked. It reads it when it's free; its answer waits for you, and the office tells you when it comes (📬 …), so carry on with what you can meanwhile. " +
+      'To post in one of your groups, give its #name as `to` (or as `group`).',
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', description: 'Who: name@floor from list_contacts (or its id, or just the name when only one is called that).' },
+        to: { type: 'string', description: 'Who: name@floor from list_contacts (or its id, or just the name when only one is called that), or #group for one of your groups.' },
+        group: { type: 'string', description: 'A group (#name from list_groups) to post in, instead of `to`.' },
         message: { type: 'string', description: 'What to say: what you are working on and exactly what you need to know, or your answer.' },
       },
-      required: ['to', 'message'],
+      required: ['message'],
       additionalProperties: false,
     },
     annotations: { destructiveHint: false, openWorldHint: false },
@@ -103,14 +108,18 @@ export const CHAT_TOOLS = [
   {
     name: 'read_messages',
     title: 'Read your messages',
-    description: "Reads what's waiting for you on WhatsOffice (and marks it read); with `from`, your conversation with that worker, read or not.",
+    description: "Reads what's waiting for you on WhatsOffice, your groups' too (and marks it read); with `from`, your conversation with that worker, read or not; with `group`, that group's latest messages.",
     inputSchema: {
       type: 'object',
-      properties: { from: { type: 'string', description: 'A worker (name@floor) to read your conversation with, instead of everything unread.' } },
+      properties: {
+        from: { type: 'string', description: 'A worker (name@floor) to read your conversation with, instead of everything unread (or #group).' },
+        group: { type: 'string', description: 'A group (#name from list_groups) to read the latest messages of.' },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  ...GROUP_TOOLS,
 ];
 
 /** What the MCP server's instructions say about WhatsOffice, so an agent thinks of messaging on its own. */
@@ -118,15 +127,32 @@ export const CHAT_INSTRUCTIONS =
   "WhatsOffice, the office's messages: when your work touches another project or system in the office (another floor's repository, a server a floor manages, an API or service a colleague owns) " +
   "and you need to know how something there works, message the worker on that floor with send_message instead of guessing or reading code you don't have; list_contacts shows who is where. " +
   'Answers come later: the office tells you when something is waiting (📬 …), and read_messages shows it, so carry on with what you can meanwhile. When someone messages you, ' +
-  'read it with read_messages, look into your own project as needed, and answer with send_message.';
+  'read it with read_messages, look into your own project as needed, and answer with send_message.' +
+  GROUP_INSTRUCTIONS;
+
+/** A `to` or `from` that names a group (#name). */
+const isGroup = (s) => typeof s === 'string' && s.trim().startsWith('#');
 
 /** Runs a WhatsOffice tool; resolves to its text. */
 export async function runChatTool(name, args, io) {
   const a = args && typeof args === 'object' ? args : {};
   if (name === 'list_contacts') return { text: formatContacts((await chatCall('contacts', undefined, io)).contacts) };
-  if (name === 'send_message') return { text: sent(await chatCall('send', { to: a.to, message: a.message }, io)) };
-  if (name === 'read_messages') return { text: formatRead(await chatCall('read', a.from ? { from: a.from } : {}, io)) };
+  if (name === 'send_message') {
+    const group = a.group || (isGroup(a.to) ? a.to : undefined);
+    if (group) return { text: postedTo(await chatCall('send', { group, message: a.message }, io)) };
+    return { text: sent(await chatCall('send', { to: a.to, message: a.message }, io)) };
+  }
+  if (name === 'read_messages') return { text: formatRead(await chatCall('read', a.group ? { group: a.group } : a.from ? { from: a.from } : {}, io)) };
+  const group = await runGroupTool(name, a, (what, body) => chatCall(what, body, io));
+  if (group) return group;
   throw new Error(`Unknown tool: ${name}`);
+}
+
+/** Takes `--name value` (or `--name=value`) out of `args`: its value, or undefined. */
+function takeFlag(args, name) {
+  const i = args.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (i < 0) return undefined;
+  return args[i].includes('=') ? args.splice(i, 1)[0].slice(name.length + 3) : args.splice(i, 2)[1];
 }
 
 function readStdin(stdin) {
@@ -156,31 +182,40 @@ export async function main(argv, io = {}) {
       out(USAGE);
       return 0;
     }
-    let message;
-    const i = rest.findIndex((a) => a === '--message' || a.startsWith('--message='));
-    if (i >= 0) message = rest[i].includes('=') ? rest.splice(i, 1)[0].slice('--message='.length) : rest.splice(i, 2)[1];
+    const message = takeFlag(rest, 'message');
+    const topic = takeFlag(rest, 'topic');
+    const group = takeFlag(rest, 'group');
     const json = rest.includes('--json');
     const words = rest.filter((a) => a !== '--json');
     officeEnv(env);
+    const call = (what, body) => chatCall(what, body, ctx);
+    const grouped = await groupCommand(cmd, words, { json, topic }, call, (why) => new UsageError(why));
+    if (grouped !== undefined) {
+      out(grouped);
+      return 0;
+    }
     if (cmd === 'contacts') {
       const r = await chatCall('contacts', undefined, ctx);
       out(json ? JSON.stringify(r.contacts, null, 2) : formatContacts(r.contacts));
       return 0;
     }
     if (cmd === 'read' || cmd === 'inbox') {
-      const r = await chatCall('read', words[0] ? { from: words[0] } : {}, ctx);
+      const ref = group ?? (isGroup(words[0]) ? words[0] : undefined);
+      const r = await chatCall('read', ref ? { group: ref } : words[0] ? { from: words[0] } : {}, ctx);
       out(json ? JSON.stringify(r, null, 2) : formatRead(r));
       return 0;
     }
     // The phone's words still work: a call or a reply is a message.
     if (cmd === 'send' || cmd === 'call' || cmd === 'reply') {
-      const to = words[0];
-      if (!to) throw new UsageError('Say who: name@floor (whatsoffice contacts lists them)');
-      if (message === undefined) {
+      const to = group ?? words[0];
+      if (!to) throw new UsageError('Say who: name@floor (whatsoffice contacts lists them), or #group');
+      let text = message;
+      if (text === undefined) {
         if (stdin.isTTY) throw new UsageError(`Give the message on stdin (whatsoffice send ${to} <<'EOF' … EOF) or with --message "…"`);
-        message = await readStdin(stdin);
+        text = await readStdin(stdin);
       }
-      err(sent(await chatCall('send', { to, message: String(message) }, ctx)));
+      if (group !== undefined || isGroup(to)) err(postedTo(await chatCall('send', { group: to, message: String(text) }, ctx)));
+      else err(sent(await chatCall('send', { to, message: String(text) }, ctx)));
       return 0;
     }
     if (cmd === 'hangup' || cmd === 'hang-up') return 0;
