@@ -17,9 +17,9 @@ const USAGE = `Usage:
   office-workers list [--json]                  everyone at a desk on this floor: status, task,
                                                 branch and pull request (merged = free to go home)
   office-workers hire [options] <<'EOF'         hire a worker at a free desk; its task on stdin
-  …the task…                                    (or --prompt "…"). Options: --provider <name>
-  EOF                                           --model <m> --effort <e> --desk <id> --issue <n>
-                                                --no-worktree
+  …the task…                                    (or --prompt "…"). Options: --name <name>
+  EOF                                           --provider <name> --model <m> --effort <e>
+                                                --desk <id> --issue <n> --no-worktree
   office-workers home <name|id>... [--cleanup auto|keep|worktree|all]
                                                 send workers home. auto (the default) deletes each
                                                 one's worktree and branch unless they hold work
@@ -127,11 +127,12 @@ export function parseArgs(argv) {
     return { cmd: 'pr', ...(none ? { unlink: true } : { pr: words[0] }), ...(opts['--worker'] !== undefined ? { worker: String(opts['--worker']).trim() } : {}), json: opts['--json'] === true };
   }
   if (cmd === 'hire') {
-    const { opts, words } = options(rest, ['--prompt', '--provider', '--model', '--effort', '--desk', '--issue'], ['--no-worktree', '--json']);
+    const { opts, words } = options(rest, ['--prompt', '--name', '--provider', '--model', '--effort', '--desk', '--issue'], ['--no-worktree', '--json']);
     if (words.length) throw new UsageError(`Unexpected argument: ${words[0]} (give the task on stdin or with --prompt)`);
     /** @type {Record<string, unknown>} */
     const out = { cmd: 'hire', json: opts['--json'] === true };
     if (opts['--prompt'] !== undefined) out.prompt = opts['--prompt'];
+    if (opts['--name'] !== undefined) out.name = String(opts['--name']).trim();
     if (opts['--provider'] !== undefined) out.provider = String(opts['--provider']).trim();
     if (opts['--model'] !== undefined) out.model = String(opts['--model']).trim();
     if (opts['--desk'] !== undefined) out.desk = String(opts['--desk']).trim();
@@ -298,6 +299,7 @@ export const TOOLS = [
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'The task, complete on its own.' },
+        name: { type: 'string', description: 'What to call it (24 characters at most, not one already on the floor). Default: a name the office picks.' },
         provider: { type: 'string', description: "Which agent runs it (claude, codex, opencode...; list_workers' providers). Default: the office's." },
         model: { type: 'string', description: "A model for it, instead of the provider's default." },
         effort: { type: 'string', enum: EFFORTS, description: 'Reasoning effort, for agents that take one.' },

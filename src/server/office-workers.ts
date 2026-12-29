@@ -133,6 +133,8 @@ export function readHomeRequest(body: unknown): HomeRequest | string {
 /** A request to hire a worker, read from its JSON body. */
 export interface HireRequest {
   prompt: string;
+  /** What to call it; checked by hireName (workers/worker.ts). */
+  name?: string;
   provider?: AgentProvider;
   model?: string;
   effort?: AgentEffort;
@@ -147,6 +149,7 @@ export function readHireRequest(body: unknown, providers: AgentProvider[]): Hire
   const prompt = typeof b.prompt === 'string' ? b.prompt.replace(/\r\n?/g, '\n').trim() : '';
   if (!prompt) return 'Give the new worker its task: prompt';
   if (prompt.length > 20000) return 'The prompt is over 20000 characters';
+  if (b.name !== undefined && (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 100)) return 'name is what to call the new worker';
   if (b.provider !== undefined && (!isAgentProvider(b.provider) || !providers.includes(b.provider))) return `provider is one of ${providers.join(', ')}`;
   if (b.model !== undefined && (typeof b.model !== 'string' || !b.model.trim() || b.model.length > 200)) return 'model is a model name';
   if (b.effort !== undefined && !isAgentEffort(b.effort)) return 'effort is one of low, medium, high, xhigh, max';
@@ -157,6 +160,7 @@ export function readHireRequest(body: unknown, providers: AgentProvider[]): Hire
   if (b.issue !== undefined && !(Number.isSafeInteger(b.issue) && (b.issue as number) > 0)) return 'issue is an issue number';
   return {
     prompt,
+    ...(typeof b.name === 'string' ? { name: b.name.trim() } : {}),
     ...(b.provider !== undefined ? { provider: b.provider as AgentProvider } : {}),
     ...(typeof b.model === 'string' ? { model: b.model.trim() } : {}),
     ...(b.effort !== undefined ? { effort: b.effort as AgentEffort } : {}),

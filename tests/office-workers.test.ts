@@ -46,6 +46,7 @@ test('parses list, hire, home, tell, discuss, pr and mcp', () => {
   assert.deepEqual(parseArgs(['discuss', 'thread1', '--message', 'Review the transaction']), { cmd: 'discuss', id: 'thread1', message: 'Review the transaction' });
   assert.deepEqual(parseArgs(['discuss', 'thread1']), { cmd: 'discuss', id: 'thread1' });
   assert.throws(() => parseArgs(['discuss']), /discussion id/);
+  assert.deepEqual(parseArgs(['hire', '--name', 'Dante', '--prompt', 'run ops']), { cmd: 'hire', json: false, name: 'Dante', prompt: 'run ops' });
   assert.deepEqual(parseArgs(['hire', '--provider', 'codex', '--effort=high', '--issue', '#12', '--no-worktree', '--desk', 'desk-4']), {
     cmd: 'hire', json: false, provider: 'codex', effort: 'high', issue: 12, worktree: false, desk: 'desk-4',
   });
@@ -301,6 +302,8 @@ test('reads send-home and hire requests', () => {
     prompt: 'Fix it', provider: 'codex', effort: 'high', worktree: false, desk: 'desk-3', issue: 4,
   });
   assert.match(readHireRequest({}, [...providers]) as string, /prompt/);
+  assert.deepEqual(readHireRequest({ prompt: 'Lead the team', name: ' Vito ' }, [...providers]), { prompt: 'Lead the team', name: 'Vito' }, 'a worker can name who it hires');
+  assert.match(readHireRequest({ prompt: 'x', name: 3 }, [...providers]) as string, /name/);
   assert.match(readHireRequest({ prompt: 'x', provider: 'grok' }, [...providers]) as string, /provider is one of claude, codex/);
   assert.match(readHireRequest({ prompt: 'x', desk: 'station-queue' }, [...providers]) as string, /desk/);
   assert.match(readHireRequest({ prompt: 'x', issue: 0 }, [...providers]) as string, /issue/);
