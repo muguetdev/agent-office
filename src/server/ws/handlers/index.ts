@@ -21,6 +21,7 @@ import { presenceHandlers } from './presence.js';
 import { partyView } from './party.js';
 import { queueHandlers, queueView } from './queue.js';
 import { rooftopHandlers } from './rooftop.js';
+import { routinesHandlers } from './routines.js';
 import { serverView, serversHandlers } from './servers.js';
 import { servicesView, settingsHandlers } from './settings.js';
 import { signinsHandlers } from './signins.js';
@@ -54,6 +55,7 @@ export const handlers: HandlerMap<ClientMsg> = {
   ...presenceHandlers,
   ...queueHandlers,
   ...rooftopHandlers,
+  ...routinesHandlers,
   ...serversHandlers,
   ...settingsHandlers,
   ...signinsHandlers,

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // office-workers: the office's workers, from inside Agent Office: who's at which desk and where their
 // pull requests stand, hiring one, sending some home (their worktrees and branches with them),
-// telling one something, replying in a discussion and saying which pull request is one's. The office puts it on every worker's PATH and gives each its own address and
+// telling one something, replying in a discussion, saying which pull request is one's, ⏰ routines
+// (prompts on a schedule) and notifying people (office-routines.js). The office puts it on every worker's PATH and gives each its own address and
 // token in AGENT_OFFICE_HOOK_URL, AGENT_OFFICE_WORKER_ID and AGENT_OFFICE_HOOK_TOKEN; this talks to
 // the /office/workers endpoint with them (src/server/office-workers.ts). `office-workers mcp` is the
 // same as an MCP server on stdio, which the office hands the agents that take one. Plain Node, no
@@ -12,6 +13,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { machineTools, runMachineTool } from './office-machine.js';
 import { CHAT_INSTRUCTIONS, CHAT_TOOLS, runChatTool } from './whatsoffice.js';
+import { parseRoutineArgs, ROUTINE_INSTRUCTIONS, ROUTINE_TOOLS, ROUTINE_USAGE, RoutineUsageError, runRoutineCommand, runRoutineTool } from './office-routines.js';
 
 const USAGE = `Usage:
   office-workers list [--json]                  everyone at a desk on this floor: status, task,
@@ -36,6 +38,7 @@ const USAGE = `Usage:
                                                 desk, from the worker's own branch, or by a Claude
                                                 Code worker running gh pr create
   office-workers pr --none [--worker <name|id>] take that pull request off the worker again
+${ROUTINE_USAGE}
   office-workers mcp                            serve these as MCP tools on stdio`;
 
 /** A mistake in how the command was called: the usage is shown with it. */
@@ -94,6 +97,7 @@ export function parseArgs(argv) {
     if (rest.length) throw new UsageError(`mcp takes no arguments (got ${rest.join(' ')})`);
     return { cmd: 'mcp' };
   }
+  if (cmd === 'routine' || cmd === 'routines' || cmd === 'notify') return parseRoutineArgs(cmd, rest, options);
   if (cmd === 'list' || cmd === 'ls') {
     const { opts, words } = options(rest, [], ['--json']);
     if (words.length) throw new UsageError(`list takes no arguments (got ${words.join(' ')})`);
@@ -414,6 +418,7 @@ const INSTRUCTIONS =
   'choose_model switches your own model to fit the task: call it when you start a task (high for planning and hard problems, medium for ordinary work, low for small edits and lookups) and again when the work changes size. ' +
   'The office-workers command on your PATH does the same from a shell. ' +
   CHAT_INSTRUCTIONS +
+  ROUTINE_INSTRUCTIONS +
   ' The whatsoffice command does the same from a shell.';
 
 /** Runs a tool; resolves to its text, and whether nothing it was asked came off, or throws with why it failed. */
@@ -471,14 +476,15 @@ export async function handleMcp(msg, io) {
       return ok({});
     // A worker with a machine of its own also gets its shell and files (see office-machine.js).
     case 'tools/list':
-      return ok({ tools: [...TOOLS, ...CHAT_TOOLS, ...(await machineTools(io))] });
+      return ok({ tools: [...TOOLS, ...CHAT_TOOLS, ...ROUTINE_TOOLS, ...(await machineTools(io))] });
     case 'tools/call': {
       const name = msg.params?.name;
       const machine = typeof name === 'string' && (name.startsWith('machine_') || name.startsWith('desktop_'));
       const chat = CHAT_TOOLS.some((t) => t.name === name);
-      if (!TOOLS.some((t) => t.name === name) && !chat && !(machine && (await machineTools(io)).some((t) => t.name === name))) return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: `Unknown tool: ${name}` } };
+      const routine = ROUTINE_TOOLS.some((t) => t.name === name);
+      if (!TOOLS.some((t) => t.name === name) && !chat && !routine && !(machine && (await machineTools(io)).some((t) => t.name === name))) return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: `Unknown tool: ${name}` } };
       try {
-        const { text, isError, image } = await (machine ? runMachineTool : chat ? runChatTool : runTool)(name, msg.params?.arguments, io);
+        const { text, isError, image } = await (machine ? runMachineTool : chat ? runChatTool : routine ? runRoutineTool : runTool)(name, msg.params?.arguments, io);
         // A desktop tool's screenshot comes as a picture the agent sees.
         const picture = image ? [{ type: 'image', data: image, mimeType: 'image/png' }] : [];
         return ok({ content: [{ type: 'text', text }, ...picture], ...(isError ? { isError: true } : {}) });
@@ -556,6 +562,12 @@ export async function main(argv, io = {}) {
       if (stdin.isTTY) throw new UsageError(`Give the prompt on stdin (office-workers ${cmd.cmd} … <<'EOF' … EOF) or with --prompt "…"`);
       return readStdin(stdin);
     };
+    if (cmd.cmd === 'routine' || cmd.cmd === 'notify') {
+      return await runRoutineCommand(cmd, ctx, out, err, async (what) => {
+        if (stdin.isTTY) throw new UsageError(`Give it on stdin (office-workers ${what} <<'EOF' … EOF)`);
+        return readStdin(stdin);
+      });
+    }
     if (cmd.cmd === 'list') {
       const view = await call('list', undefined, ctx);
       out(cmd.json ? JSON.stringify(view, null, 2) : formatWorkers(view));
@@ -604,8 +616,9 @@ export async function main(argv, io = {}) {
     return 0;
   } catch (e) {
     err(`office-workers: ${e.message}`);
-    if (e instanceof UsageError) err(`\n${USAGE}`);
-    return e instanceof UsageError ? 2 : 1;
+    const usage = e instanceof UsageError || e instanceof RoutineUsageError;
+    if (usage) err(`\n${USAGE}`);
+    return usage ? 2 : 1;
   }
 }
 

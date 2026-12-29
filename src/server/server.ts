@@ -17,6 +17,7 @@ import { routes } from './http/routes/index.js';
 import { startHookServer } from './hooks/server.js';
 import { acceptWebSockets } from './ws/upgrade.js';
 import { startMachines, stopMachines } from './machines/index.js';
+import { startRoutines, stopRoutines } from './routines/index.js';
 
 /** What a test can set about how the office starts: the client bundle it serves, instead of the built one. */
 export interface StartOptions {
@@ -36,6 +37,7 @@ export async function startServer(cfg: Config, opts: StartOptions = {}) {
   Object.assign(ctx, await openFloors(ctx, hookPort));
   Object.assign(ctx, createLateServices(ctx));
   startMachines(ctx);
+  startRoutines(ctx);
 
   // --- HTTP ------------------------------------------------------------------------------------
   const handler = requestHandler(ctx, routes);
@@ -64,6 +66,7 @@ export async function startServer(cfg: Config, opts: StartOptions = {}) {
     ctx.webhook.stop();
     ctx.machine.stop();
     stopMachines(ctx);
+    stopRoutines(ctx);
     ctx.sky.stop();
     ctx.themes.stop();
     for (const f of ctx.floors.values()) f.shutdown(keep);

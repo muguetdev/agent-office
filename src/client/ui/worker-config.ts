@@ -1,5 +1,5 @@
-// ⚙️ A worker's settings after it's hired: its provider, model and effort. Saving starts it again on
-// them, carrying on its conversation (see server/ws/handlers/configure.ts).
+// ⚙️ A worker's settings after it's hired: its provider, model and effort (and its ⏰ routines, see
+// routines/section.ts). Saving starts it again on them, carrying on its conversation (see server/ws/handlers/configure.ts).
 import './worker-config.css';
 import { PROVIDER_META } from '../../shared/providers';
 import type { Net } from '../net';
@@ -8,6 +8,7 @@ import { h, openModal } from './dom';
 import { agentFields, resolvedProvider } from './provider';
 import { L } from '../i18n';
 import { machineRow } from './machines/toggle';
+import { routinesSection } from './routines/section';
 
 export function openWorkerConfig(net: Net, workerId: string) {
   const w = store.workers.get(workerId);
@@ -21,6 +22,8 @@ export function openWorkerConfig(net: Net, workerId: string) {
   const note = h('p.setting-note', {}, L.configure.note);
   // 🖥️ A computer of its own, for whoever may give one (see machines/toggle.ts).
   const machine = machineRow(w);
+  // ⏰ Its routines: prompts on a schedule (see routines/section.ts).
+  const routines = routinesSection(net, w);
   const close = h('button.btn.close', { type: 'button', 'aria-label': L.common.close }, '✕');
   const cancel = h('button.btn', { type: 'button' }, L.hints.cancel);
   const save = h('button.btn.primary', { type: 'submit' }, L.configure.save);
@@ -28,7 +31,7 @@ export function openWorkerConfig(net: Net, workerId: string) {
     'form.modal.worker-config',
     { role: 'dialog', 'aria-label': L.configure.title(w.name), style: 'width:min(520px,100%)' },
     h('header', {}, h('h2', {}, `⚙️ ${L.configure.title(w.name)}`), close),
-    h('div.body', {}, nameRow, ...(agent ? [fields.element, note] : []), machine?.element ?? null),
+    h('div.body', {}, nameRow, ...(agent ? [fields.element, note] : []), machine?.element ?? null, routines.element),
     h('footer', {}, h('span.grow'), cancel, save),
   ) as HTMLFormElement;
   // Another provider can't carry on the conversation: say so before it's saved.
@@ -44,7 +47,7 @@ export function openWorkerConfig(net: Net, workerId: string) {
     // After: when it's busy, it asks whether now or once it's done.
     machine?.apply(net);
   });
-  const modal = openModal(form, { doing: L.configure.doing(w.name) });
+  const modal = openModal(form, { doing: L.configure.doing(w.name), onClose: routines.dispose });
   close.addEventListener('click', () => modal.close());
   setTimeout(() => (name.focus(), name.select()), 30);
   cancel.addEventListener('click', () => modal.close());

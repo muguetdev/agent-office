@@ -10,6 +10,7 @@ import type { CodeClientMsg, CodeServerMsg } from './protocol/code.js';
 import type { DiscussionClientMsg } from './protocol/discussions.js';
 import type { FloorClientMsg, FloorServerMsg, PlanClientMsg } from './protocol/floors.js';
 import type { MachinesClientMsg, MachinesServerMsg } from './protocol/machines.js';
+import type { RoutinesClientMsg, RoutinesServerMsg } from './protocol/routines.js';
 import type { GitHubClientMsg, GitHubServerMsg } from './protocol/github.js';
 import type { MeetingClientMsg, MeetingServerMsg } from './protocol/meetings.js';
 import type { PresenceClientMsg, PresenceServerMsg } from './protocol/presence.js';
@@ -37,6 +38,7 @@ export * from './protocol/meetings.js';
 export * from './protocol/presence.js';
 export * from './protocol/queue.js';
 export * from './protocol/rooftop.js';
+export * from './protocol/routines.js';
 export * from './protocol/servers.js';
 export * from './protocol/settings.js';
 export * from './protocol/toys.js';
@@ -73,6 +75,7 @@ export type ClientMsg =
   | DiscussionClientMsg
   | WhipClientMsg
   | MachinesClientMsg
+  | RoutinesClientMsg
   | CodeClientMsg;
 
 export type ServerMsg =
@@ -92,5 +95,6 @@ export type ServerMsg =
   | ServersServerMsg
   | WhipServerMsg
   | MachinesServerMsg
+  | RoutinesServerMsg
   | CodeServerMsg
   | VisitorsServerMsg;

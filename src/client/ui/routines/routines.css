@@ -1,0 +1,36 @@
+/* ⏰ Routines (ui/routines/): the section in a worker's ⚙️ settings and the form that makes one. */
+.rt-section { margin-top: 16px; padding-top: 12px; border-top: 3px dashed var(--ink); }
+.rt-section h3 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
+.rt-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 10px; }
+.rt-none { margin: 0; color: var(--muted); font-weight: 700; }
+.rt-card { border: 3px solid var(--ink); border-radius: 14px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 3px; }
+.rt-card.off { background: var(--paper-2); }
+.rt-card.off .rt-head strong { opacity: .6; }
+.rt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rt-head strong { font-size: 15px; font-weight: 900; overflow-wrap: anywhere; }
+.rt-when { font-size: 13px; font-weight: 800; color: #b8481f; }
+.rt-meta { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.rt-by { font-weight: 600; }
+.rt-warn, .rt-error { margin: 2px 0; font-size: 13px; font-weight: 800; color: var(--bad); }
+.rt-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rt-btn { padding: 4px 10px; font-size: 13px; box-shadow: 0 2px 0 var(--ink); }
+.rt-add { width: 100%; justify-content: center; }
+.rt-form .body > label { margin-bottom: 12px; }
+.rt-form .body > label > input, .rt-form .body > label > textarea { margin-top: 6px; }
+.rt-form .rt-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; font-weight: 800; font-size: 14px; }
+.rt-form .rt-field[hidden] { display: none; }
+.rt-form .rt-field > span { min-width: 84px; }
+.rt-form .rt-field > input[type=text] { flex: 1; min-width: 180px; }
+.rt-kinds, .rt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt-kind[aria-pressed=true] { background: var(--ink); color: #fff; }
+.rt-chip { min-width: 44px; height: 38px; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 800; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 999px; cursor: pointer; }
+.rt-chip[aria-pressed=true] { background: var(--good); color: #fff; }
+.rt-time, .rt-hours { font: inherit; font-size: 15px; font-weight: 800; border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; background: #fff; color: var(--ink); }
+.rt-hours { width: 90px; }
+@media (max-width: 640px), (pointer: coarse) {
+  .rt-btn, .rt-kind { min-height: 44px; padding: 6px 12px; font-size: 14px; }
+  .rt-chip { min-width: 40px; height: 44px; padding: 0 6px; }
+  .rt-chips { gap: 5px; }
+  .rt-time, .rt-hours { min-height: 44px; font-size: 16px; }
+  .rt-actions .rt-btn { flex: 1 1 calc(50% - 6px); justify-content: center; }
+}

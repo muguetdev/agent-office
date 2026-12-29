@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { FAILS_TO_DESPAIR, outputFailed, toolAction } from '../../shared/actions.js';
-import { MCP_CHAT, MCP_READ_ONLY, writeClaudeMcpConfig } from '../office-workers.js';
+import { MCP_CHAT, MCP_READ_ONLY, MCP_ROUTINES, writeClaudeMcpConfig } from '../office-workers.js';
 import { claudeMachineArgs } from '../machines/mcp.js';
 import { QUEUE_AGENT_DISALLOWED_TOOLS } from '../stations.js';
 import { answered, notified, wantsPermission } from '../workers/lifecycle.js';
@@ -86,8 +86,8 @@ process.stdin.on('end', () => {
       `else ${shq(process.execPath)} ${shq(nodeHook)} ${event} >/dev/null 2>&1; fi; true`;
     hooks[event] = [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command }] }];
   }
-  // Looking at the office's workers, and their messages, don't need anyone's say-so; hiring and sending home still asks.
-  const permissions = { allow: [...MCP_READ_ONLY, ...MCP_CHAT, 'Bash(whatsoffice:*)', 'Bash(office-phone:*)'] };
+  // Looking at the office's workers and routines, their messages, and notifying people don't need anyone's say-so; hiring, sending home and changing routines still asks.
+  const permissions = { allow: [...MCP_READ_ONLY, ...MCP_CHAT, ...MCP_ROUTINES, 'Bash(whatsoffice:*)', 'Bash(office-phone:*)', 'Bash(office-workers notify:*)', 'Bash(office-workers routine list:*)'] };
   writeFileSync(settingsPath, JSON.stringify({ hooks, permissions }, null, 2), { mode: 0o600 });
   return settingsPath;
 }
