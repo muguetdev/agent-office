@@ -119,16 +119,40 @@ export function proxyDesktopUpgrade(ctx: Ctx, req: http.IncomingMessage, socket:
   up.on('connect', () => {
     up.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (head.length) up.write(head);
-    up.pipe(socket);
-    socket.pipe(up);
   });
+  spliceUpgrade(up, socket);
+  return true;
+}
+
+/**
+ * Joins the browser's socket to the desktop's once the desktop says 101 Switching Protocols. Anything
+ * else (a 404 from its web server, say) is answered with a 502 and both sockets closed: the browser's
+ * side is the reverse proxy's pooled keep-alive connection, and left spliced to the desktop, the
+ * office's own later requests on it would go to the desktop too.
+ */
+export function spliceUpgrade(up: Duplex, socket: Duplex) {
   const close = () => {
     up.destroy();
     socket.destroy();
   };
+  let seen = Buffer.alloc(0);
+  const first = (chunk: Buffer) => {
+    seen = Buffer.concat([seen, chunk]);
+    const eol = seen.indexOf('\r\n');
+    if (eol < 0 && seen.length < 1024) return;
+    up.off('data', first);
+    if (!/^HTTP\/1\.[01] 101\b/.test(seen.subarray(0, eol < 0 ? seen.length : eol).toString('latin1'))) {
+      socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      up.destroy();
+      return;
+    }
+    socket.write(seen);
+    up.pipe(socket);
+    socket.pipe(up);
+  };
+  up.on('data', first);
   up.on('error', close);
   socket.on('error', close);
   up.on('close', close);
   socket.on('close', close);
-  return true;
 }
