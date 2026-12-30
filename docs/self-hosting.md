@@ -96,6 +96,21 @@ KillMode=process
 WantedBy=multi-user.target
 ```
 
+**🎙️ Voice messages from the workers** (see [Features](features.md)) need an ElevenLabs API key in the office's environment. Keep it out of the unit itself, in a drop-in only root reads:
+
+```ini
+# sudo systemctl edit agent-office  →  /etc/systemd/system/agent-office.service.d/elevenlabs.conf
+[Service]
+Environment=ELEVENLABS_API_KEY=<your key>
+# Optional: another model (eleven_v3 when not set), the voice of a worker with none picked,
+# and how many characters the office may have spoken a day (20000 when not set).
+#Environment=ELEVENLABS_MODEL=eleven_v3
+#Environment=ELEVENLABS_DEFAULT_VOICE=<voice id>
+#Environment=ELEVENLABS_DAILY_CHARS=20000
+```
+
+(or `EnvironmentFile=/etc/agent-office/elevenlabs.env` with `chmod 600`), then `sudo systemctl daemon-reload && sudo systemctl restart agent-office`. The office reads them once as it starts and takes them out of its environment, so nothing it starts (workers, terminals, tasks) inherits the key. Without a key, voice messages still go, read aloud by the person's browser.
+
 If you don't have a domain, `--self-signed` serves HTTPS directly. Browsers will warn once per person.
 
 **Voice across strict NATs.** Peers connect directly using public STUN. If some teammates can't hear each other (common on corporate networks), run a TURN server such as coturn and pass `--turn turn:user:pass@turn.example.com:3478`, or set `AGENT_OFFICE_TURN` (several separated by spaces), which is how an office in a container (Railway, Fly.io, Dokploy) gets one. When a call can't connect at all, the office says so in a toast instead of leaving people talking to silence.

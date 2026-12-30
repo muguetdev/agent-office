@@ -6,7 +6,7 @@
 // through the hook server (hooks/office-chat.ts), as the whatsoffice command and the MCP tools
 // (bin/whatsoffice.js) do; people read it in the 💬 WhatsOffice window (http/routes/whatsoffice.ts).
 import { createHash } from 'node:crypto';
-import type { WoImage, WoMember, WoMessage, WoThread, WorkerInfo } from '../../shared/protocol.js';
+import type { WoImage, WoMember, WoMessage, WoThread, WoVoice, WorkerInfo } from '../../shared/protocol.js';
 import { isBusy } from '../../shared/status.js';
 import { findWorker } from '../office-workers.js';
 import { WoGroups, type Group } from './groups.js';
@@ -195,11 +195,11 @@ export class WhatsOffice {
   }
 
   /** `me` messages `to` (name@floor, a name, or an id), with a picture already kept if any: where it went, or why not. */
-  send(me: Party, to: string, text: string, image?: WoImage): { thread: string; to: { name: string; floor: string }; hint?: string } | string {
+  send(me: Party, to: string, text: string, image?: WoImage, voice?: WoVoice): { thread: string; to: { name: string; floor: string }; hint?: string } | string {
     const msg = text.trim();
     if (!msg && !image) return 'Say what to tell them: message';
     if (msg.length > MAX_TEXT) return `Keep it under ${MAX_TEXT} characters`;
-    if (isPersonRef(to) && typeof this.people.find(me, to) !== 'string') return this.people.send(me, to, msg, image);
+    if (isPersonRef(to) && typeof this.people.find(me, to) !== 'string') return this.people.send(me, to, msg, image, voice);
     const found = this.find(me, to);
     if (typeof found === 'string' && isPersonRef(to)) return this.people.find(me, to) as string;
     if (typeof found === 'string') return found;

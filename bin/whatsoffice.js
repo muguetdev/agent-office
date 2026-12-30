@@ -25,14 +25,19 @@ const USAGE = `Usage:
   whatsoffice send <name@floor|#group> --image shot.png [--message "…"]
                                         send a picture (PNG, JPEG, GIF or WebP, up to 10 MB)
                                         with your message: a screenshot, a chart, before/after
+  whatsoffice send <Name@people> --voice [--message "…"]
+                                        a voice message to a person: your text spoken with
+                                        your voice (audio tags like [laughs] or [whispers]
+                                        shape how; at most 1000 characters). Not to workers
   whatsoffice read [name@floor]         read what's waiting for you (marks it read); with a
                                         worker, your conversation with it. Pictures in it are
                                         saved here and their paths shown, to open and look at
 ${GROUP_USAGE}`;
 
 const ENV = ['AGENT_OFFICE_HOOK_URL', 'AGENT_OFFICE_WORKER_ID', 'AGENT_OFFICE_HOOK_TOKEN'];
-/** How long each call may take: the office answers straight away (the other side reads later). */
+/** How long each call may take: the office answers straight away (the other side reads later), but speaking a voice message takes a while. */
 const TIMEOUT_MS = 15_000;
+const VOICE_TIMEOUT_MS = 90_000;
 
 /** The office's address and this worker's id and token. */
 function officeEnv(env) {
@@ -50,7 +55,7 @@ export async function chatCall(what, body, io) {
   const req =
     what === 'contacts' || what === 'groups'
       ? { method: 'GET', url: url.href, headers, timeout: TIMEOUT_MS }
-      : { method: 'POST', url: url.href, headers: { ...headers, 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(body ?? {})), timeout: TIMEOUT_MS };
+      : { method: 'POST', url: url.href, headers: { ...headers, 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(body ?? {})), timeout: body?.voice ? VOICE_TIMEOUT_MS : TIMEOUT_MS };
   const res = await (io.send ?? send)(req);
   let answer;
   try {
@@ -101,13 +106,20 @@ export function formatRead(r) {
   const convs = r.conversations ?? [];
   if (!convs.length) return 'Nothing new.';
   return convs
-    .map((c) => [`── ${c.with} (reply with send_message to ${c.address}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}: ${m.text}${imageLine(m)}`)].join('\n'))
+    .map((c) => [`── ${c.with} (reply with send_message to ${c.address}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}: ${m.voice ? '🎙️ (voice message) ' : ''}${m.text}${imageLine(m)}`)].join('\n'))
     .join('\n\n');
 }
 
-const sent = (r) => `Sent to ${r.to?.name ?? '?'} (${r.to?.floor ?? '?'}). Their answer waits for you; the office tells you when it comes, so carry on with what you can meanwhile.${r.hint ? `\n${r.hint}` : ''}`;
+const sent = (r) => `${r.voice ? '🎙️ Voice message sent' : 'Sent'} to ${r.to?.name ?? '?'} (${r.to?.floor ?? '?'}).${r.note ? ` ${r.note}.` : ''} Their answer waits for you; the office tells you when it comes, so carry on with what you can meanwhile.${r.hint ? `\n${r.hint}` : ''}`;
 
 // --- MCP tools, served by bin/office-workers.js mcp ---------------------------------------------
+
+const VOICE_HELP =
+  'Only to a person (Name@people), never to a worker or a group: send `message` as a voice message, spoken aloud with your own voice (the person picks it in your ⚙️), which they play in their inbox with a transcript. ' +
+  'Use it sparingly, for a short spoken update (a finished task, good news, something urgent), not for anything they will want to copy or read twice (code, lists, links, numbers): those stay text. ' +
+  'At most 1000 characters; write it as you would say it, in the language the person speaks to you. ' +
+  'Audio tags in square brackets shape how it is said: [laughs], [chuckles], [sighs], [whispers], [excited], [sarcastic], [curious], [pause]; a few at most, where they fit. ' +
+  'When the office has no text-to-speech, or its limits are reached, it still goes (read aloud by their browser, or as text) and the answer says so.';
 
 export const CHAT_TOOLS = [
   {
@@ -134,6 +146,7 @@ export const CHAT_TOOLS = [
         group: { type: 'string', description: 'A group (#name from list_groups) to post in, instead of `to`.' },
         message: { type: 'string', description: 'What to say: what you are working on and exactly what you need to know, or your answer (may be left out when you send an image).' },
         image: { type: 'string', description: 'A picture to send with it: the path of a PNG, JPEG, GIF or WebP file of at most 10 MB (absolute, or relative to your working folder), such as a screenshot you just took.' },
+        voice: { type: 'boolean', description: VOICE_HELP },
       },
       additionalProperties: false,
     },
@@ -165,7 +178,8 @@ export const CHAT_INSTRUCTIONS =
   'Answers come later: the office tells you when something is waiting (📬 …), and read_messages shows it, so carry on with what you can meanwhile. When someone messages you, ' +
   'read it with read_messages, look into your own project as needed, and answer with send_message. ' +
   'The people using the office are contacts too (Name@people in list_contacts): message one with send_message when you need a decision, an approval or something only they know, or to show them a result; they get a notification and answer when they can, and their answer reaches you like any message. ' +
-  'Show, don\'t describe: when a screenshot, a chart or a before/after says it better (UI you built, a visual bug, a graph of results), send it with send_message `image` (a PNG, JPEG, GIF or WebP path); people watching the office see it too.' +
+  'Show, don\'t describe: when a screenshot, a chart or a before/after says it better (UI you built, a visual bug, a graph of results), send it with send_message `image` (a PNG, JPEG, GIF or WebP path); people watching the office see it too. ' +
+  'A person may also get a voice message (send_message `voice: true`, to Name@people only): your text spoken with your own voice, with audio tags like [laughs] or [whispers]; keep it for short spoken updates, in their language, and send anything to read or copy as text.' +
   GROUP_INSTRUCTIONS;
 
 /** A `to` or `from` that names a group (#name). */
@@ -179,8 +193,9 @@ export async function runChatTool(name, args, io) {
     const group = a.group || (isGroup(a.to) ? a.to : undefined);
     const image = a.image ? readImage(a.image, io.cwd) : undefined;
     const message = typeof a.message === 'string' ? a.message : '';
+    const voice = a.voice === true ? { voice: true } : {};
     if (group) return { text: postedTo(await chatCall('send', { group, message, ...(image ? { image } : {}) }, io)) };
-    return { text: sent(await chatCall('send', { to: a.to, message, ...(image ? { image } : {}) }, io)) };
+    return { text: sent(await chatCall('send', { to: a.to, message, ...(image ? { image } : {}), ...voice }, io)) };
   }
   if (name === 'read_messages') return { text: formatRead(await readWithImages(a.group ? { group: a.group } : a.from ? { from: a.from } : {}, io)) };
   const group = await runGroupTool(name, a, (what, body) => chatCall(what, body, io));
@@ -227,7 +242,8 @@ export async function main(argv, io = {}) {
     const group = takeFlag(rest, 'group');
     const imageFile = takeFlag(rest, 'image');
     const json = rest.includes('--json');
-    const words = rest.filter((a) => a !== '--json');
+    const voice = rest.includes('--voice');
+    const words = rest.filter((a) => a !== '--json' && a !== '--voice');
     officeEnv(env);
     const call = (what, body) => chatCall(what, body, ctx);
     const grouped = await groupCommand(cmd, words, { json, topic }, call, (why) => new UsageError(why));
@@ -259,7 +275,7 @@ export async function main(argv, io = {}) {
       }
       const extra = image ? { image } : {};
       if (group !== undefined || isGroup(to)) err(postedTo(await chatCall('send', { group: to, message: String(text), ...extra }, ctx)));
-      else err(sent(await chatCall('send', { to, message: String(text), ...extra }, ctx)));
+      else err(sent(await chatCall('send', { to, message: String(text), ...extra, ...(voice ? { voice: true } : {}) }, ctx)));
       return 0;
     }
     if (cmd === 'hangup' || cmd === 'hang-up') return 0;

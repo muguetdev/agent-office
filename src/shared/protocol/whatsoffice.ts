@@ -30,7 +30,7 @@ export interface WoThread {
   id: string;
   members: [WoMember, WoMember];
   count: number;
-  last?: { from: 0 | 1; text: string; at: number; image?: true };
+  last?: { from: 0 | 1; text: string; at: number; image?: true; voice?: true };
 }
 
 /** The kinds of picture a message may carry (never SVG). */
@@ -43,12 +43,24 @@ export interface WoImage {
   bytes: number;
 }
 
-/** One message: which member sent it, what and when, and the picture with it, if any. */
+/**
+ * A voice message's sound (see server/voice/): a worker's text spoken with its voice, kept as an MP3
+ * under a random id (`ms` long, about). Without an id the office had no text-to-speech, and whoever
+ * plays it hears the text read aloud by their own browser.
+ */
+export interface WoVoice {
+  id?: string;
+  bytes?: number;
+  ms?: number;
+}
+
+/** One message: which member sent it, what and when, and the picture with it, if any (or, from a worker to a person, its sound). */
 export interface WoMessage {
   from: 0 | 1;
   text: string;
   at: number;
   image?: WoImage;
+  voice?: WoVoice;
 }
 
 /** What happened in a group besides a message: it was made, someone was added, someone left. */

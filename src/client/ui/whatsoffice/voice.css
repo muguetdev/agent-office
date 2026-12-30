@@ -1,0 +1,19 @@
+/* 🎙️ A voice message's bubble (voice.ts), in the WhatsOffice look (tab.css). */
+.wo-voice { display: flex; flex-direction: column; gap: 2px; min-width: 240px; max-width: 100%; }
+.wo-voice-row { display: flex; align-items: center; gap: 8px; }
+.wo-voice-mic { font-size: 18px; }
+.wo-voice-play { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #00a884; color: #fff; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+.wo-voice-play:hover { background: #008069; }
+.wo-voice-bar { flex: 1; min-width: 60px; accent-color: #00a884; cursor: pointer; }
+.wo-voice-time { flex: none; font-size: 11.5px; color: #667781; font-variant-numeric: tabular-nums; }
+.wo-voice-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wo-voice-toggle { border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; font-weight: 700; color: #008069; cursor: pointer; }
+.wo-voice-note { font-size: 11px; color: #667781; font-style: italic; }
+.wo-voice-note.hidden, .wo-voice-text.hidden { display: none; }
+.wo-voice-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; padding-top: 2px; border-top: 1px solid rgba(0, 0, 0, 0.06); }
+.wo-voice-tag { color: #8696a0; font-size: 11.5px; font-style: italic; }
+/* 🎙️ Voz in a worker's ⚙️ (voicepick.ts). */
+.wo-voice-pick { margin-top: 14px; }
+.wo-voice-pick h3 { margin: 0 0 8px; }
+.wo-voice-pick-row { display: flex; gap: 8px; align-items: center; }
+.wo-voice-select { flex: 1; min-width: 0; font: inherit; font-weight: 600; border: 3px solid var(--ink); border-radius: 12px; padding: 6px 8px; background: #fff; color: var(--ink); }

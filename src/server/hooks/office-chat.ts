@@ -6,7 +6,8 @@
 // /group/create, /group/add and /group/leave change them, and send and read take a #group as `to` or
 // `from` (or as `group`). A message may carry a picture (`image`: its bytes, base64, read by the
 // whatsoffice command where the worker is; see whatsoffice/images.ts), and GET /image?id= gives one
-// back to a worker that may read the message it came with.
+// back to a worker that may read the message it came with. A message to a person may be a voice message
+// (`voice: true`: its text spoken with the worker's voice, see voice/), never one to a worker or a group.
 import type http from 'node:http';
 import type { Ctx } from '../office/context.js';
 import { str } from '../office/input.js';
@@ -16,6 +17,8 @@ import { imageHeaders, MAX_IMAGE_BYTES } from '../whatsoffice/images.js';
 import type { WoImage } from '../../shared/protocol.js';
 import { MAX_TEXT } from '../whatsoffice/store.js';
 import { isGroupRef, MAX_MEMBERS } from '../whatsoffice/groups.js';
+import { isPersonRef } from '../whatsoffice/people.js';
+import { voiceOf } from '../voice/index.js';
 
 /** A list of addresses from the body (at most a group's worth and one, each a short string). */
 const addresses = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_MEMBERS + 1).map((x) => str(x, 200)).filter(Boolean) : []);
@@ -40,7 +43,7 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
     return void res.end(bytes);
   }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
-  let b: { to?: unknown; message?: unknown; from?: unknown; call?: unknown; group?: unknown; name?: unknown; topic?: unknown; members?: unknown; image?: unknown } = {};
+  let b: { to?: unknown; message?: unknown; from?: unknown; call?: unknown; group?: unknown; name?: unknown; topic?: unknown; members?: unknown; image?: unknown; voice?: unknown } = {};
   try {
     const raw = await readBody(req, MAX_TEXT * 4 + 4096 + (action === '/send' ? Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 1024 : 0));
     b = raw ? JSON.parse(raw) : {};
@@ -58,6 +61,16 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
       const kept = woImagesOf(ctx).save(floor.id, `${floor.id}:${me.id}`, Buffer.from(data, 'base64'));
       if (typeof kept === 'string') return answer(kept);
       image = kept;
+    }
+    if (b.voice === true) {
+      const to = str(b.to, 200);
+      if (group || !isPersonRef(to)) return answer('Voice messages go only to people (Name@people): workers and groups read, so send them text');
+      const person = wo.people.find(self, to);
+      if (typeof person === 'string') return answer(person);
+      const spoken = await voiceOf(ctx).speak(floor.id, me.id, message);
+      if (typeof spoken === 'string') return answer(spoken);
+      const r = wo.send(self, to, message, image, spoken.voice);
+      return answer(typeof r === 'string' ? r : { ...r, voice: !!spoken.voice, ...(spoken.note ? { note: spoken.note } : {}) });
     }
     return answer(group ? wo.groups.send(self, group, message, MAX_TEXT, image) : wo.send(self, str(b.to, 200), message, image));
   }

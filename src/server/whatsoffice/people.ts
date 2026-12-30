@@ -7,7 +7,7 @@
 // conversation; a person's message waits for the worker and is told in the same one line as the
 // workers' messages, and a worker's tells the person with a toast and a push (NOTE_RATE an hour each).
 import { createHash } from 'node:crypto';
-import type { WoImage, WoMember, WoMessage, WoThread, WorkerInfo } from '../../shared/protocol.js';
+import type { WoImage, WoMember, WoMessage, WoThread, WoVoice, WorkerInfo } from '../../shared/protocol.js';
 import type { WoFloor } from './store.js';
 
 /** What an address ends in to name a person (Ana@people), how the password's people are called, and the limits. */
@@ -39,6 +39,8 @@ interface PMessage {
   text: string;
   at: number;
   image?: WoImage;
+  /** A worker's voice message (see voice/). */
+  voice?: WoVoice;
 }
 
 export interface PConversation {
@@ -61,8 +63,8 @@ export interface PeopleDeps {
   changed(): void;
   show(p: Party): void;
   tell(p: Party): void;
-  /** Tells the person a worker wrote to them: a toast and a push. */
-  notify(person: Person, from: { worker: string; workerId: string; floor: string; floorName: string }, text: string, conversation: string): void;
+  /** Tells the person a worker wrote to them (`voice`: a voice message): a toast and a push. */
+  notify(person: Person, from: { worker: string; workerId: string; floor: string; floorName: string }, text: string, conversation: string, voice?: boolean): void;
 }
 
 /** A person's conversation in their inbox. */
@@ -71,7 +73,7 @@ export interface InboxConversation {
   worker: { id: string; name: string; floor: string; floorName: string; status?: string };
   count: number;
   unread: number;
-  last?: { mine: boolean; text: string; at: number; image?: true };
+  last?: { mine: boolean; text: string; at: number; image?: true; voice?: true };
 }
 
 /** A person's message as their inbox shows it (`mine`: they wrote it). */
@@ -80,6 +82,7 @@ export interface InboxMessage {
   text: string;
   at: number;
   image?: WoImage;
+  voice?: WoVoice;
 }
 
 const total = (c: PConversation) => c.dropped + c.messages.length;
@@ -126,7 +129,7 @@ export class WoPeople {
   }
 
   /** `me` writes to a person (Name@people): where it went, or why not. */
-  send(me: Party, to: string, text: string, image?: WoImage): { thread: string; to: { name: string; floor: string } } | string {
+  send(me: Party, to: string, text: string, image?: WoImage, voice?: WoVoice): { thread: string; to: { name: string; floor: string } } | string {
     const msg = text.trim();
     if (!msg && !image) return 'Say what to tell them: message';
     const self = this.deps.party(me);
@@ -134,7 +137,7 @@ export class WoPeople {
     const person = this.find(me, to);
     if (typeof person === 'string') return person;
     const c = this.conversation(person, me, self);
-    this.push(c, { person: false, text: msg, at: this.deps.now(), ...(image ? { image } : {}) });
+    this.push(c, { person: false, text: msg, at: this.deps.now(), ...(image ? { image } : {}), ...(voice ? { voice } : {}) });
     c.worker.read = c.worker.told = total(c);
     this.deps.changed();
     this.deps.show(me);
@@ -143,13 +146,13 @@ export class WoPeople {
     if (sent.length < NOTE_RATE) {
       sent.push(t);
       this.noted.set(`${me.floor}:${me.id}`, sent);
-      this.deps.notify(person, { worker: self.w.name, workerId: self.w.id, floor: self.floor.id, floorName: self.floor.name }, msg || '🖼️', c.id);
+      this.deps.notify(person, { worker: self.w.name, workerId: self.w.id, floor: self.floor.id, floorName: self.floor.name }, msg || '🖼️', c.id, !!voice);
     }
     return { thread: c.id, to: { name: person.name, floor: PEOPLE } };
   }
 
   /** What people wrote to `me` that it hasn't read (or, with `ref`, that conversation's latest), marked read now. */
-  read(me: Party, ref?: string, last = 30): { with: string; address: string; messages: { from: string; text: string; at: string; image?: WoImage }[] }[] | string {
+  read(me: Party, ref?: string, last = 30): { with: string; address: string; messages: { from: string; text: string; at: string; image?: WoImage; voice?: true }[] }[] | string {
     let pick: PConversation[];
     if (ref) {
       const person = this.find(me, ref);
@@ -164,7 +167,7 @@ export class WoPeople {
       return {
         with: `${c.person.name} (a person using the office)`,
         address: `${c.person.name}@${PEOPLE}`,
-        messages: c.messages.slice(start).map((m) => ({ from: m.person ? c.person.name : 'you', text: m.text, at: new Date(m.at).toISOString(), ...(m.image ? { image: m.image } : {}) })),
+        messages: c.messages.slice(start).map((m) => ({ from: m.person ? c.person.name : 'you', text: m.text, at: new Date(m.at).toISOString(), ...(m.image ? { image: m.image } : {}), ...(m.voice ? { voice: true as const } : {}) })),
       };
     });
     if (out.length) {
@@ -217,7 +220,7 @@ export class WoPeople {
   messagesOf(p: Party, id: string): { thread: WoThread & { me: 0 | 1 }; messages: WoMessage[] } | undefined {
     const c = this.convs.get(id);
     if (!c || !isWorker(c, p)) return undefined;
-    return { thread: { ...this.summary(c), me: 0 }, messages: c.messages.map((m) => ({ from: m.person ? 1 : 0, text: m.text, at: m.at, ...(m.image ? { image: m.image } : {}) })) };
+    return { thread: { ...this.summary(c), me: 0 }, messages: c.messages.map((m) => ({ from: m.person ? 1 : 0, text: m.text, at: m.at, ...(m.image ? { image: m.image } : {}), ...(m.voice ? { voice: m.voice } : {}) })) };
   }
 
   // ---- For the person, in their inbox -----------------------------------------------------------------
@@ -234,7 +237,7 @@ export class WoPeople {
           worker: { id: c.worker.id, name: c.worker.name, floor: c.worker.floor, floorName: c.worker.floorName, ...(this.deps.party(c.worker) ? { status: this.deps.party(c.worker)!.w.status } : {}) },
           count: total(c),
           unread: Math.max(0, total(c) - c.person.read),
-          ...(last ? { last: { mine: last.person, text: last.text.slice(0, 200), at: last.at, ...(last.image ? { image: true as const } : {}) } } : {}),
+          ...(last ? { last: { mine: last.person, text: last.text.slice(0, 200), at: last.at, ...(last.image ? { image: true as const } : {}), ...(last.voice ? { voice: true as const } : {}) } } : {}),
         };
       });
   }
@@ -261,7 +264,7 @@ export class WoPeople {
     return {
       conversation: this.conversationsOfPerson(person).find((x) => x.id === c.id),
       worker: { id: c.worker.id, name: c.worker.name, floor: c.worker.floor, floorName: c.worker.floorName },
-      messages: c.messages.map((m) => ({ mine: m.person, text: m.text, at: m.at, ...(m.image ? { image: m.image } : {}) })),
+      messages: c.messages.map((m) => ({ mine: m.person, text: m.text, at: m.at, ...(m.image ? { image: m.image } : {}), ...(m.voice ? { voice: m.voice } : {}) })),
     };
   }
 
@@ -294,6 +297,13 @@ export class WoPeople {
     const c = this.personConv(person, { id });
     if (!c || 'fresh' in c) return undefined;
     return c.messages.find((m) => m.image?.id === image)?.image;
+  }
+
+  /** A voice message's sound in one of the person's conversations. */
+  personVoice(person: Person, id: string, voice: string): WoVoice | undefined {
+    const c = this.personConv(person, { id });
+    if (!c || 'fresh' in c || !voice) return undefined;
+    return c.messages.find((m) => m.voice?.id === voice)?.voice;
   }
 
   /** How many messages the person hasn't read. */
@@ -363,7 +373,7 @@ export class WoPeople {
         { name: c.person.name, floor: PEOPLE, floorName: '👤', person: true },
       ],
       count: total(c),
-      ...(last ? { last: { from: last.person ? 1 : 0, text: last.text.slice(0, 200), at: last.at, ...(last.image ? { image: true as const } : {}) } } : {}),
+      ...(last ? { last: { from: last.person ? 1 : 0, text: last.text.slice(0, 200), at: last.at, ...(last.image ? { image: true as const } : {}), ...(last.voice ? { voice: true as const } : {}) } } : {}),
     };
   }
 }

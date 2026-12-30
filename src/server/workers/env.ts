@@ -1,5 +1,7 @@
-// The environment the workers start with: the office's own, minus a parent agent session's.
+// The environment the workers start with: the office's own, minus a parent agent session's, and
+// minus the office's own secrets for services it calls itself (ElevenLabs', see voice/env.ts).
 import { PROVIDERS } from '../providers/index.js';
+import { isTtsEnv } from '../voice/env.js';
 
 // Env vars from a parent agent session (e.g. starting the office from inside Claude Code) that
 // would make a worker think it is a child session — that silently turns off transcript saving,
@@ -9,7 +11,7 @@ const SCRUB_ENV = new Set([
   'NO_COLOR', 'FORCE_COLOR', 'VSCODE_INJECTION', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION',
 ]);
 const SCRUB_PREFIXES = [...Object.values(PROVIDERS).flatMap((p) => p.scrubPrefixes ?? []), 'NEBULA_', 'AGENT_OFFICE_'];
-const scrubbed = (k: string) => SCRUB_ENV.has(k) || SCRUB_PREFIXES.some((p) => k.startsWith(p));
+const scrubbed = (k: string) => SCRUB_ENV.has(k) || SCRUB_PREFIXES.some((p) => k.startsWith(p)) || isTtsEnv(k);
 
 /** The office's environment, minus anything that would make a child think it's a nested session. */
 export function childEnv(): Record<string, string> {

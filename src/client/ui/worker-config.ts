@@ -9,6 +9,7 @@ import { agentFields, resolvedProvider } from './provider';
 import { L } from '../i18n';
 import { machineRow } from './machines/toggle';
 import { routinesSection } from './routines/section';
+import { voicePicker } from './whatsoffice/voicepick';
 
 export function openWorkerConfig(net: Net, workerId: string) {
   const w = store.workers.get(workerId);
@@ -24,6 +25,8 @@ export function openWorkerConfig(net: Net, workerId: string) {
   const machine = machineRow(w);
   // ⏰ Its routines: prompts on a schedule (see routines/section.ts).
   const routines = routinesSection(net, w);
+  // 🎙️ Its voice, for its voice messages to people (see whatsoffice/voicepick.ts).
+  const voice = voicePicker(w);
   const close = h('button.btn.close', { type: 'button', 'aria-label': L.common.close }, '✕');
   const cancel = h('button.btn', { type: 'button' }, L.hints.cancel);
   const save = h('button.btn.primary', { type: 'submit' }, L.configure.save);
@@ -31,7 +34,7 @@ export function openWorkerConfig(net: Net, workerId: string) {
     'form.modal.worker-config',
     { role: 'dialog', 'aria-label': L.configure.title(w.name), style: 'width:min(520px,100%)' },
     h('header', {}, h('h2', {}, `⚙️ ${L.configure.title(w.name)}`), close),
-    h('div.body', {}, nameRow, ...(agent ? [fields.element, note] : []), machine?.element ?? null, routines.element),
+    h('div.body', {}, nameRow, ...(agent ? [fields.element, note] : []), machine?.element ?? null, voice?.element ?? null, routines.element),
     h('footer', {}, h('span.grow'), cancel, save),
   ) as HTMLFormElement;
   // Another provider can't carry on the conversation: say so before it's saved.
@@ -46,8 +49,9 @@ export function openWorkerConfig(net: Net, workerId: string) {
     modal.close();
     // After: when it's busy, it asks whether now or once it's done.
     machine?.apply(net);
+    voice?.apply();
   });
-  const modal = openModal(form, { doing: L.configure.doing(w.name), onClose: routines.dispose });
+  const modal = openModal(form, { doing: L.configure.doing(w.name), onClose: () => (routines.dispose(), voice?.dispose()) });
   close.addEventListener('click', () => modal.close());
   setTimeout(() => (name.focus(), name.select()), 30);
   cancel.addEventListener('click', () => modal.close());

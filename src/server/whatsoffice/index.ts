@@ -11,6 +11,7 @@ import { L } from '../i18n.js';
 import { OFFICE_NAME, type Person } from './people.js';
 import { WhatsOffice, type WoData, type WoFloor } from './store.js';
 import { WoImages } from './images.js';
+import { stripVoiceTags } from '../../shared/voice.js';
 
 const offices = new WeakMap<Ctx, WhatsOffice>();
 /** How often what's waiting is told again, and saving waits for more to come. */
@@ -59,13 +60,16 @@ export function whatsOfficeOf(ctx: Ctx): WhatsOffice {
       people: {
         people: () => peopleOf(ctx),
         may: (key, floor) => mayEnter(ctx.accounts, whoOfKey(key), floor),
-        notify: (person, from, text, conversation) => {
-          const title = L.whatsoffice.fromWorker(from.worker, from.floorName);
-          for (const c of ctx.clients.values()) if (!c.guest && keyOfWho(ctx, c) === person.key) ctx.sendTo(c, { t: 'toast', text: `💬 ${title}: ${text.slice(0, 200)}`, level: 'info' });
+        notify: (person, from, text, conversation, voice) => {
+          // A voice message says so, and its text without the audio tags (see shared/voice.ts).
+          const title = voice ? L.whatsoffice.voiceFrom(from.worker, from.floorName) : L.whatsoffice.fromWorker(from.worker, from.floorName);
+          const body = voice ? stripVoiceTags(text) : text;
+          const toast = voice ? `🎙️ ${title}` : `💬 ${title}: ${body.slice(0, 200)}`;
+          for (const c of ctx.clients.values()) if (!c.guest && keyOfWho(ctx, c) === person.key) ctx.sendTo(c, { t: 'toast', text: toast, level: 'info' });
           const push = pushOf(ctx);
           for (const sub of push.store.list()) {
             if (!sub.kinds.chat || (sub.accountId ? `acct:${sub.accountId}` : 'office') !== person.key) continue;
-            void push.notifier.send(sub, { title, body: text.slice(0, 300), tag: `wo-${conversation}`, url: `/lite?wo=${conversation}`, kind: 'chat', waiting: push.notifier.waiting(sub) }).catch(() => {});
+            void push.notifier.send(sub, { title: voice ? `🎙️ ${title}` : title, body: body.slice(0, 300), tag: `wo-${conversation}`, url: `/lite?wo=${conversation}`, kind: 'chat', waiting: push.notifier.waiting(sub) }).catch(() => {});
           }
         },
       },

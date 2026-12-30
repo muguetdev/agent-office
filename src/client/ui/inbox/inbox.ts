@@ -5,11 +5,12 @@
 // office (☰ menu), the 2D view and the phone app (☰ More), where a push's tap opens it.
 import '../whatsoffice/tab.css';
 import './inbox.css';
-import type { WoImage } from '../../../shared/protocol';
+import type { WoImage, WoVoice } from '../../../shared/protocol';
 import { h, openModal, toast, type Modal } from '../dom';
 import { pickFiles } from '../pickfiles';
 import { avatar, day, hour, when } from '../whatsoffice/look';
 import { previewText, woPicture } from '../whatsoffice/image';
+import { stopVoice, woVoice } from '../whatsoffice/voice';
 import { L } from '../../i18n';
 
 /** How often it looks again while it's open, and for the unread count while it's not. */
@@ -30,13 +31,14 @@ interface Conversation {
   worker: WorkerRef;
   count: number;
   unread: number;
-  last?: { mine: boolean; text: string; at: number; image?: true };
+  last?: { mine: boolean; text: string; at: number; image?: true; voice?: true };
 }
 interface Message {
   mine: boolean;
   text: string;
   at: number;
   image?: WoImage;
+  voice?: WoVoice;
 }
 type Pick = { id: string } | { floor: string; worker: string };
 
@@ -103,7 +105,7 @@ export function openInbox(open?: string) {
   const query = (p: Pick) => new URLSearchParams('id' in p ? { id: p.id } : { floor: p.floor, worker: p.worker }).toString();
 
   function row(c: Conversation): HTMLElement {
-    const preview = c.last ? `${c.last.mine ? `${L.whatsoffice.you}: ` : ''}${previewText(c.last.text, c.last.image)}` : '';
+    const preview = c.last ? `${c.last.mine ? `${L.whatsoffice.you}: ` : ''}${c.last.voice ? L.whatsoffice.voiceMsg : previewText(c.last.text, c.last.image)}` : '';
     return h(
       'button.wo-item',
       { type: 'button', role: 'listitem', class: picked && 'id' in picked && picked.id === c.id ? 'on' : '', onclick: () => pick({ id: c.id }) },
@@ -137,6 +139,7 @@ export function openInbox(open?: string) {
   function paintChat(worker: WorkerRef, messages: Message[], convId?: string) {
     const key = `${convId ?? pickedKey()}:${messages.length}`;
     if (key === drawn) return;
+    if (!key.startsWith(drawn.split(':')[0] + ':')) stopVoice();
     const atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
     drawn = key;
     const back = h('button.wo-back', { type: 'button', 'aria-label': L.whatsoffice.back, onclick: () => pane.classList.remove('wo-reading') }, '←');
@@ -150,7 +153,9 @@ export function openInbox(open?: string) {
         items.push(h('div.wo-day', {}, d));
       }
       const src = m.image && convId ? `/api/inbox/image?${new URLSearchParams({ id: convId, image: m.image.id })}` : '';
-      items.push(h(`div.wo-bubble.${m.mine ? 'mine' : 'theirs'}`, {}, m.image && src ? woPicture(m.image, src) : null, m.text ? h('span.wo-text', {}, m.text) : null, h('span.wo-at', {}, hour(m.at))));
+      const sound = m.voice?.id && convId ? `/api/voice/inbox?${new URLSearchParams({ id: convId, voice: m.voice.id })}` : undefined;
+      const words = m.voice ? woVoice(m.voice, m.text, sound) : m.text ? h('span.wo-text', {}, m.text) : null;
+      items.push(h(`div.wo-bubble.${m.mine ? 'mine' : 'theirs'}`, {}, m.image && src ? woPicture(m.image, src) : null, words, h('span.wo-at', {}, hour(m.at))));
     }
     msgs.replaceChildren(...(items.length ? items : [h('p.wo-empty', {}, L.whatsoffice.write)]));
     if (atEnd || !msgs.dataset.seen) msgs.scrollTop = msgs.scrollHeight;
@@ -255,6 +260,7 @@ export function openInbox(open?: string) {
     doing: L.whatsoffice.inboxTitle,
     onClose: () => {
       clearInterval(timer);
+      stopVoice();
       if (current === modal) current = undefined;
     },
   });
