@@ -46,7 +46,7 @@ export const voiceRoutes = {
         if (!v.tts.enabled) return send(res, 200, { enabled: false, voices: [] });
         const voices = (await v.tts.voices()).map(({ id, name, about, preview }) => ({ id, name, ...(about ? { about } : {}), ...(preview ? { preview: true } : {}) }));
         const def = await v.tts.voiceFor(undefined);
-        return send(res, 200, { enabled: true, voices, picked: v.picked(floor.id, worker) ?? '', default: def ?? '', left: v.left() });
+        return send(res, 200, { enabled: true, voices, picked: v.picked(floor.id, worker) ?? '', by: v.pickedBy(floor.id, worker) ?? '', default: def ?? '', left: v.left() });
       }
       if (req.method === 'GET' && p === '/api/voice/preview') {
         if (!floorParam(ctx, url, session)) return send(res, 404, { error: 'Not found' });

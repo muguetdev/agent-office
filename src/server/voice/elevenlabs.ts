@@ -128,13 +128,14 @@ export class ElevenLabs {
         if (!res.ok) break;
         const body = (await res.json()) as { voices?: unknown[]; has_more?: boolean; next_page_token?: string | null };
         for (const v of body.voices ?? []) {
-          const x = v as { voice_id?: unknown; name?: unknown; labels?: Record<string, unknown>; preview_url?: unknown };
+          const x = v as { voice_id?: unknown; name?: unknown; labels?: Record<string, unknown>; preview_url?: unknown; description?: unknown };
           if (typeof x.voice_id !== 'string' || !/^[\w-]{1,64}$/.test(x.voice_id)) continue;
           const labels = Object.values(x.labels ?? {}).filter((l): l is string => typeof l === 'string' && !!l).slice(0, 4);
+          if (typeof x.description === 'string' && x.description.trim()) labels.push(x.description.replace(/\s+/g, ' ').trim().slice(0, 140));
           out.push({
             id: x.voice_id,
             name: typeof x.name === 'string' ? x.name.slice(0, 80) : x.voice_id,
-            ...(labels.length ? { about: labels.join(', ').slice(0, 120) } : {}),
+            ...(labels.length ? { about: labels.join(', ').slice(0, 220) } : {}),
             ...(typeof x.preview_url === 'string' ? { preview: x.preview_url } : {}),
           });
         }

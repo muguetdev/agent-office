@@ -204,7 +204,7 @@ export const MCP_READ_ONLY = [`mcp__${MCP_NAME}__list_workers`, `mcp__${MCP_NAME
 /** WhatsOffice's tools (see bin/whatsoffice.js), which only pass messages between workers: Claude Code workers message and read without asking. */
 /** Routines' tools (see bin/office-routines.js) that only look or tell people something: a routine run with nobody there mustn't stop to ask. */
 export const MCP_ROUTINES = ['list_routines', 'notify_people'].map((t) => `mcp__${MCP_NAME}__${t}`);
-export const MCP_CHAT = ['list_contacts', 'send_message', 'read_messages', 'list_groups', 'create_group', 'add_to_group', 'leave_group'].map((t) => `mcp__${MCP_NAME}__${t}`);
+export const MCP_CHAT = ['list_contacts', 'send_message', 'read_messages', 'list_groups', 'create_group', 'add_to_group', 'leave_group', 'list_voices', 'choose_voice'].map((t) => `mcp__${MCP_NAME}__${t}`);
 
 /**
  * Writes Claude Code's --mcp-config file for the MCP server (bin/office-workers.js `mcp`, run by the

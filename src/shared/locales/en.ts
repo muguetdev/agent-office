@@ -3859,6 +3859,8 @@ Options:
     voiceNote: 'How this worker sounds in its voice messages to people.',
     voiceOff: 'No text-to-speech yet: set ELEVENLABS_API_KEY in the office’s environment. Meanwhile voice messages are read aloud by the browser.',
     voiceDefault: (name: string) => `Default${name ? ` (${name})` : ''}`,
+    voiceWorkerChooses: 'On the default, the agent chooses a voice that fits its name and personality itself.',
+    voiceByWorker: (name: string) => `${name} chose this voice. Changing it here makes your pick stick.`,
     voiceListen: '▶ Listen',
     voiceStop: '⏸ Stop',
     voiceLoading: 'Loading the voices…',

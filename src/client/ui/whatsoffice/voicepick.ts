@@ -13,6 +13,8 @@ interface Voices {
   voices: { id: string; name: string; about?: string; preview?: true }[];
   picked?: string;
   default?: string;
+  /** Who picked it: a person here, or the worker itself. */
+  by?: string;
 }
 
 /** The 🎙️ Voz row for worker `w`, or null when it has none to pick; `apply` saves a change; `dispose` once its window closes. */
@@ -57,6 +59,7 @@ export function voicePicker(w: WorkerInfo): { element: HTMLElement; apply(): voi
     );
     was = r.voices.some((v) => v.id === r.picked) ? (r.picked ?? '') : '';
     select.value = was;
+    note.textContent = !was ? t.voiceWorkerChooses : r.by === 'worker' ? t.voiceByWorker(w.name) : t.voiceNote;
     select.disabled = false;
     listen.disabled = false;
     const sync = () => {

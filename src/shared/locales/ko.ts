@@ -3878,6 +3878,8 @@ ${dir}/ 아래의 worktree와 office/* 브랜치를 제거합니다.
     voiceNote: '이 작업자가 사람에게 보내는 음성 메시지의 목소리.',
     voiceOff: '아직 음성 합성이 없습니다: 오피스 환경에 ELEVENLABS_API_KEY를 설정하세요. 그동안 음성 메시지는 브라우저가 읽어 줍니다.',
     voiceDefault: (name: string) => `기본${name ? ` (${name})` : ''}`,
+    voiceWorkerChooses: '기본값이면 에이전트가 이름과 성격에 맞는 목소리를 직접 고릅니다.',
+    voiceByWorker: (name: string) => `${name}이(가) 고른 목소리입니다. 여기서 바꾸면 선택이 고정됩니다.`,
     voiceListen: '▶ 듣기',
     voiceStop: '⏸ 멈춤',
     voiceLoading: '목소리를 불러오는 중…',

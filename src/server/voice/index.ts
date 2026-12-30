@@ -22,6 +22,8 @@ export const RATE_MS = 3_600_000;
 interface VoiceData {
   /** Each worker's voice, by floor:worker. */
   picks: Record<string, string>;
+  /** Who picked it, by the same key: a person in the worker's ⚙️ (it stands), or the worker itself. */
+  by?: Record<string, 'person' | 'worker'>;
   /** The day (in the office's time) and how many characters were spoken on it. */
   day?: string;
   chars?: number;
@@ -47,7 +49,7 @@ export class VoiceOffice {
     this.clips = new VoiceClips(clipsDir, now);
     try {
       const saved = file ? (JSON.parse(readFileSync(file, 'utf8')) as VoiceData) : undefined;
-      if (saved && typeof saved.picks === 'object') this.data = { picks: { ...saved.picks }, day: saved.day, chars: Number(saved.chars) || 0 };
+      if (saved && typeof saved.picks === 'object') this.data = { picks: { ...saved.picks }, by: { ...(saved.by ?? {}) }, day: saved.day, chars: Number(saved.chars) || 0 };
     } catch {
       // none yet
     }
@@ -58,10 +60,23 @@ export class VoiceOffice {
     return this.data.picks[`${floor}:${worker}`];
   }
 
-  /** Gives a worker a voice (an empty one: back to the default). */
-  pick(floor: string, worker: string, voice: string) {
-    if (voice) this.data.picks[`${floor}:${worker}`] = voice;
-    else delete this.data.picks[`${floor}:${worker}`];
+  /** Who picked a worker's voice: a person in its ⚙️, or the worker itself (none yet: undefined). */
+  pickedBy(floor: string, worker: string): 'person' | 'worker' | undefined {
+    const k = `${floor}:${worker}`;
+    return this.data.picks[k] ? (this.data.by?.[k] ?? 'person') : undefined;
+  }
+
+  /** Gives a worker a voice (an empty one: back to the default, and the worker may choose again). */
+  pick(floor: string, worker: string, voice: string, by: 'person' | 'worker' = 'person') {
+    const k = `${floor}:${worker}`;
+    const who = (this.data.by ??= {});
+    if (voice) {
+      this.data.picks[k] = voice;
+      who[k] = by;
+    } else {
+      delete this.data.picks[k];
+      delete who[k];
+    }
     this.save();
   }
 
@@ -95,7 +110,9 @@ export class VoiceOffice {
     times.push(t);
     this.sent.set(who, times);
     this.spend(chars);
-    return { voice: kept };
+    return this.picked(floor, worker)
+      ? { voice: kept }
+      : { voice: kept, note: "It went with the office's default voice: choose your own (list_voices, then choose_voice) that fits your name, role and personality" };
   }
 
   private spend(chars: number) {

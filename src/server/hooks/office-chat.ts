@@ -19,6 +19,7 @@ import { MAX_TEXT } from '../whatsoffice/store.js';
 import { isGroupRef, MAX_MEMBERS } from '../whatsoffice/groups.js';
 import { isPersonRef } from '../whatsoffice/people.js';
 import { voiceOf } from '../voice/index.js';
+import { chooseVoice, workerVoices } from '../voice/worker.js';
 
 /** A list of addresses from the body (at most a group's worth and one, each a short string). */
 const addresses = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_MEMBERS + 1).map((x) => str(x, 200)).filter(Boolean) : []);
@@ -42,6 +43,10 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
     res.writeHead(200, imageHeaders(img));
     return void res.end(bytes);
   }
+  if (req.method === 'GET' && action === '/voices') {
+    const r = await workerVoices(voiceOf(ctx), floor.id, me.id);
+    return send(res, r.status, r.body);
+  }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
   let b: { to?: unknown; message?: unknown; from?: unknown; call?: unknown; group?: unknown; name?: unknown; topic?: unknown; members?: unknown; image?: unknown; voice?: unknown } = {};
   try {
@@ -53,6 +58,10 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
   const answer = (r: object | string) => (typeof r === 'string' ? send(res, 400, { error: r }) : send(res, 200, { ok: true, ...r }));
   const message = typeof b.message === 'string' ? b.message : '';
   const group = str(b.group, 64) || (isGroupRef(b.to) ? str(b.to, 64) : '') || (isGroupRef(b.from) ? str(b.from, 64) : '');
+  if (action === '/voice') {
+    const r = await chooseVoice(voiceOf(ctx), floor.id, me.id, str(b.voice, 64));
+    return send(res, r.status, r.body);
+  }
   if (action === '/send') {
     let image: WoImage | undefined;
     if (b.image !== undefined) {

@@ -301,3 +301,31 @@ test('sendAudio refuses a range past the end', () => {
   sendAudio({ headers: { range: 'bytes=999999-' } } as never, res as never, MP3, 'x');
   assert.equal(res.status, 416);
 });
+
+test('a worker chooses its own voice; one a person picked in its ⚙️ stands; speaking with none says to choose', async () => {
+  const { workerVoices, chooseVoice } = await import('../src/server/voice/worker.ts');
+  const { fetchFn } = fakeEleven();
+  const v = new VoiceOffice(path.join(tmp(), 'voice.json'), path.join(tmp(), 'clips'), ttsConfig({ ELEVENLABS_API_KEY: KEY }), fetchFn);
+  const list = (await workerVoices(v, 'f', 'w')).body as { enabled: boolean; voices: { id: string; about?: string }[]; mine?: string };
+  assert.equal(list.enabled, true);
+  assert.deepEqual(list.voices.map((x) => x.id), ['v-rachel', 'v-bia']);
+  assert.equal(list.mine, undefined);
+  const first = await v.speak('f', 'w', 'Oi');
+  assert.ok(typeof first === 'object' && first.voice && /choose_voice/.test(first.note ?? ''), 'told to choose');
+  assert.equal((await chooseVoice(v, 'f', 'w', 'v-nope')).status, 400);
+  assert.equal((await chooseVoice(v, 'f', 'w', 'v-bia')).status, 200);
+  assert.equal(v.picked('f', 'w'), 'v-bia');
+  assert.equal(v.pickedBy('f', 'w'), 'worker');
+  const again = await v.speak('f', 'w', 'Oi de novo');
+  assert.ok(typeof again === 'object' && again.voice && !again.note, 'no nudge once chosen');
+  assert.equal((await chooseVoice(v, 'f', 'w', 'v-rachel')).status, 200, 'it may change its mind');
+  v.pick('f', 'w', 'v-bia');
+  assert.equal(v.pickedBy('f', 'w'), 'person');
+  const refused = await chooseVoice(v, 'f', 'w', 'v-rachel');
+  assert.equal(refused.status, 400, "a person's pick stands");
+  assert.equal(v.picked('f', 'w'), 'v-bia');
+  v.pick('f', 'w', '');
+  assert.equal((await chooseVoice(v, 'f', 'w', 'v-rachel')).status, 200, 'back to the default, the worker chooses again');
+  const reloaded = new VoiceOffice(path.join(path.dirname((v as unknown as { file: string }).file), 'voice.json'), path.join(tmp(), 'clips'), ttsConfig({ ELEVENLABS_API_KEY: KEY }), fetchFn);
+  assert.equal(reloaded.pickedBy('f', 'w'), 'worker', 'kept through a restart');
+});

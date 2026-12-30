@@ -13,6 +13,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { send, UsageError } from './office-machine.js';
 import { fetchImages, imageDir, imageLine, readImage } from './whatsoffice-images.js';
+import { VOICE_INSTRUCTIONS, VOICE_TOOLS, VOICE_USAGE, runVoiceTool, voiceCommand } from './whatsoffice-voice.js';
 import { GROUP_INSTRUCTIONS, GROUP_TOOLS, GROUP_USAGE, groupCommand, postedTo, runGroupTool } from './whatsoffice-groups.js';
 
 const USAGE = `Usage:
@@ -32,7 +33,8 @@ const USAGE = `Usage:
   whatsoffice read [name@floor]         read what's waiting for you (marks it read); with a
                                         worker, your conversation with it. Pictures in it are
                                         saved here and their paths shown, to open and look at
-${GROUP_USAGE}`;
+${GROUP_USAGE}
+${VOICE_USAGE}`;
 
 const ENV = ['AGENT_OFFICE_HOOK_URL', 'AGENT_OFFICE_WORKER_ID', 'AGENT_OFFICE_HOOK_TOKEN'];
 /** How long each call may take: the office answers straight away (the other side reads later), but speaking a voice message takes a while. */
@@ -53,7 +55,7 @@ export async function chatCall(what, body, io) {
   url.searchParams.set('worker', office.worker);
   const headers = { authorization: `Bearer ${office.token}` };
   const req =
-    what === 'contacts' || what === 'groups'
+    what === 'contacts' || what === 'groups' || what === 'voices'
       ? { method: 'GET', url: url.href, headers, timeout: TIMEOUT_MS }
       : { method: 'POST', url: url.href, headers: { ...headers, 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(body ?? {})), timeout: body?.voice ? VOICE_TIMEOUT_MS : TIMEOUT_MS };
   const res = await (io.send ?? send)(req);
@@ -115,7 +117,7 @@ const sent = (r) => `${r.voice ? '🎙️ Voice message sent' : 'Sent'} to ${r.t
 // --- MCP tools, served by bin/office-workers.js mcp ---------------------------------------------
 
 const VOICE_HELP =
-  'Only to a person (Name@people), never to a worker or a group: send `message` as a voice message, spoken aloud with your own voice (the person picks it in your ⚙️), which they play in their inbox with a transcript. ' +
+  'Only to a person (Name@people), never to a worker or a group: send `message` as a voice message, spoken aloud with your own voice (choose it yourself with list_voices and choose_voice; a person may also pick it in your ⚙️), which they play in their inbox with a transcript. ' +
   'Use it sparingly, for a short spoken update (a finished task, good news, something urgent), not for anything they will want to copy or read twice (code, lists, links, numbers): those stay text. ' +
   'At most 1000 characters; write it as you would say it, in the language the person speaks to you. ' +
   'Audio tags in square brackets shape how it is said: [laughs], [chuckles], [sighs], [whispers], [excited], [sarcastic], [curious], [pause]; a few at most, where they fit. ' +
@@ -169,6 +171,7 @@ export const CHAT_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
   ...GROUP_TOOLS,
+  ...VOICE_TOOLS,
 ];
 
 /** What the MCP server's instructions say about WhatsOffice, so an agent thinks of messaging on its own. */
@@ -180,6 +183,7 @@ export const CHAT_INSTRUCTIONS =
   'The people using the office are contacts too (Name@people in list_contacts): message one with send_message when you need a decision, an approval or something only they know, or to show them a result; they get a notification and answer when they can, and their answer reaches you like any message. ' +
   'Show, don\'t describe: when a screenshot, a chart or a before/after says it better (UI you built, a visual bug, a graph of results), send it with send_message `image` (a PNG, JPEG, GIF or WebP path); people watching the office see it too. ' +
   'A person may also get a voice message (send_message `voice: true`, to Name@people only): your text spoken with your own voice, with audio tags like [laughs] or [whispers]; keep it for short spoken updates, in their language, and send anything to read or copy as text.' +
+  VOICE_INSTRUCTIONS +
   GROUP_INSTRUCTIONS;
 
 /** A `to` or `from` that names a group (#name). */
@@ -200,6 +204,8 @@ export async function runChatTool(name, args, io) {
   if (name === 'read_messages') return { text: formatRead(await readWithImages(a.group ? { group: a.group } : a.from ? { from: a.from } : {}, io)) };
   const group = await runGroupTool(name, a, (what, body) => chatCall(what, body, io));
   if (group) return group;
+  const voiced = await runVoiceTool(name, a, (what, body) => chatCall(what, body, io));
+  if (voiced) return voiced;
   throw new Error(`Unknown tool: ${name}`);
 }
 
@@ -249,6 +255,11 @@ export async function main(argv, io = {}) {
     const grouped = await groupCommand(cmd, words, { json, topic }, call, (why) => new UsageError(why));
     if (grouped !== undefined) {
       out(grouped);
+      return 0;
+    }
+    const voiced = await voiceCommand(cmd, words, json, call, (why) => new UsageError(why));
+    if (voiced !== undefined) {
+      out(voiced);
       return 0;
     }
     if (cmd === 'contacts') {

@@ -3867,6 +3867,8 @@ Opções:
     voiceNote: 'Como este agente soa nas mensagens de voz que manda para as pessoas.',
     voiceOff: 'Sem voz sintetizada ainda: defina ELEVENLABS_API_KEY no ambiente do escritório. Enquanto isso, as mensagens de voz são lidas em voz alta pelo navegador.',
     voiceDefault: (name: string) => `Padrão${name ? ` (${name})` : ''}`,
+    voiceWorkerChooses: 'No padrão, o próprio agente escolhe a voz que combina com o nome e o jeito dele.',
+    voiceByWorker: (name: string) => `${name} escolheu esta voz. Trocar aqui deixa a sua escolha fixa.`,
     voiceListen: '▶ Ouvir',
     voiceStop: '⏸ Parar',
     voiceLoading: 'Carregando as vozes…',
