@@ -1,0 +1,18 @@
+/* Your 💬 WhatsOffice inbox (inbox.ts): the worker tab's messaging-app look (../whatsoffice/tab.css) in a window, with a box to write in. */
+.modal.inbox { width: min(920px, 100%); height: min(680px, calc(100vh - 32px)); }
+.inbox-body { position: relative; flex: 1; min-height: 0; }
+.inbox-pick { background: #f0f2f5; color: #54656f; font-size: 13px; }
+.inbox-reply { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; background: #f0f2f5; border-top: 1px solid #d1d7db; }
+.inbox-reply.hidden { display: none; }
+.inbox-field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.modal .inbox-input { border-width: 2px; border-radius: 18px; padding: 8px 14px; resize: none; max-height: 140px; font-size: 15px; }
+.inbox-attach { flex: none; }
+.inbox-send { flex: none; }
+.inbox-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 12px; background: #d9fdd3; font-size: 12px; font-weight: 700; color: #111b21; max-width: 100%; overflow: hidden; }
+.inbox-chip.hidden { display: none; }
+.inbox-chip-x { border: 0; background: none; cursor: pointer; font-size: 12px; padding: 2px 6px; color: #54656f; }
+@media (max-width: 640px) {
+  .modal.inbox { height: calc(var(--vv-h, 100dvh) - 16px); }
+  .inbox-body .wo-pane.wo-reading .wo-side { display: none; }
+  .inbox-body .wo-pane.wo-reading .wo-chat { display: flex; }
+}

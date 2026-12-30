@@ -21,6 +21,8 @@ export interface WoMember {
   name: string;
   floor: string;
   floorName: string;
+  /** A person using the office rather than a worker (floor is then "people"). */
+  person?: true;
 }
 
 /** A conversation in the 💬 WhatsOffice window's list. */

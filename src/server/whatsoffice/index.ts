@@ -4,7 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Ctx } from '../office/context.js';
 import type { Floor } from '../floor.js';
-import { mayEnter } from '../office/access.js';
+import { mayEnter, type Who } from '../office/access.js';
+import { pushOf } from '../push/index.js';
+import type { Session } from '../auth.js';
+import { L } from '../i18n.js';
+import { OFFICE_NAME, type Person } from './people.js';
 import { WhatsOffice, type WoData, type WoFloor } from './store.js';
 import { WoImages } from './images.js';
 
@@ -52,6 +56,19 @@ export function whatsOfficeOf(ctx: Ctx): WhatsOffice {
         pending = data;
         timer ??= setTimeout(flush, SAVE_MS);
       },
+      people: {
+        people: () => peopleOf(ctx),
+        may: (key, floor) => mayEnter(ctx.accounts, whoOfKey(key), floor),
+        notify: (person, from, text, conversation) => {
+          const title = L.whatsoffice.fromWorker(from.worker, from.floorName);
+          for (const c of ctx.clients.values()) if (!c.guest && keyOfWho(ctx, c) === person.key) ctx.sendTo(c, { t: 'toast', text: `💬 ${title}: ${text.slice(0, 200)}`, level: 'info' });
+          const push = pushOf(ctx);
+          for (const sub of push.store.list()) {
+            if (!sub.kinds.chat || (sub.accountId ? `acct:${sub.accountId}` : 'office') !== person.key) continue;
+            void push.notifier.send(sub, { title, body: text.slice(0, 300), tag: `wo-${conversation}`, url: `/lite?wo=${conversation}`, kind: 'chat', waiting: push.notifier.waiting(sub) }).catch(() => {});
+          }
+        },
+      },
     },
     saved,
   );
@@ -69,4 +86,26 @@ export function woImagesOf(ctx: Ctx): WoImages {
   let im = pictures.get(ctx);
   if (!im) pictures.set(ctx, (im = new WoImages(path.join(ctx.cfg.dataDir, 'whatsoffice-images'))));
   return im;
+}
+
+/** Who a person's key is, for the access checks: an account, or the shared password (everywhere). */
+const whoOfKey = (key: string): Who => (key.startsWith('acct:') ? { accountId: key.slice(5) } : key === 'office' ? {} : { guest: true });
+
+/** The people using the office: every account, and everyone on the shared password while it works. */
+export function peopleOf(ctx: Ctx): Person[] {
+  const out: Person[] = ctx.accounts.state(new Set()).accounts.map((a) => ({ key: `acct:${a.id}`, name: a.name }));
+  if (ctx.accounts.sharedPassword) out.push({ key: 'office', name: out.some((p) => p.name.toLowerCase() === OFFICE_NAME.toLowerCase()) ? `${OFFICE_NAME}-password` : OFFICE_NAME });
+  return out;
+}
+
+/** The person someone signed in is (none for a guest, or an account that's gone). */
+export function personOf(ctx: Ctx, session: Pick<Session, 'account' | 'guest'>): Person | undefined {
+  const key = keyOfWho(ctx, { accountId: session.account?.id, guest: session.guest });
+  return key ? peopleOf(ctx).find((p) => p.key === key) : undefined;
+}
+
+function keyOfWho(ctx: Ctx, who: Who): string | undefined {
+  if (who.guest) return undefined;
+  if (who.accountId) return `acct:${who.accountId}`;
+  return ctx.accounts.sharedPassword ? 'office' : undefined;
 }

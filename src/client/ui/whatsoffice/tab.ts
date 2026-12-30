@@ -68,7 +68,7 @@ export function woTab(workerId: string): WoTab {
         'span.wo-item-text',
         {},
         h('span.wo-item-top', {}, h('span.wo-name', {}, other.name), h('span.wo-time', {}, c.last ? when(c.last.at) : '')),
-        h('span.wo-floor', {}, other.floorName),
+        h('span.wo-floor', {}, other.person ? `👤 ${L.whatsoffice.person}` : other.floorName),
         h('span.wo-item-bottom', {}, h('span.wo-preview', {}, preview), c.unread ? h('span.wo-unread', { title: L.whatsoffice.unreadTip }, String(c.unread)) : null),
       ),
     );
@@ -94,7 +94,7 @@ export function woTab(workerId: string): WoTab {
     drawn = key;
     const other = thread.members[thread.me === 0 ? 1 : 0];
     const back = backButton();
-    head.replaceChildren(back, avatar(other.name), h('span.wo-chat-name', {}, other.name), h('span.wo-chat-floor', {}, other.floorName));
+    head.replaceChildren(back, avatar(other.name), h('span.wo-chat-name', {}, other.name), h('span.wo-chat-floor', {}, other.person ? `👤 ${L.whatsoffice.person}` : other.floorName));
     let today = '';
     const items: HTMLElement[] = [];
     for (const m of messages) {

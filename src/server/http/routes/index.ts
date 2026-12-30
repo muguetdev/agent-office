@@ -8,6 +8,7 @@ import { codeRoutes } from './code.js';
 import { codeReviewRoutes } from './code-review.js';
 import { dbviewRoutes } from './dbview.js';
 import { whatsOfficeRoutes } from './whatsoffice.js';
+import { inboxRoutes } from './inbox.js';
 import { serverFileRoutes } from './serverfile.js';
 import { fileRoutes } from './files.js';
 import { githubRoutes } from './github.js';
@@ -56,6 +57,7 @@ export const routes: readonly Route[] = [
   machineRoutes.desktop,
   dbviewRoutes.read,
   whatsOfficeRoutes.read,
+  inboxRoutes.inbox,
   serverFileRoutes.get,
   pushRoutes.key,
   pushRoutes.change,

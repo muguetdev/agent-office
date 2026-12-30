@@ -33,6 +33,7 @@ import { L, placeLabel, translatePage } from './i18n';
 import { registerApp, setBadge, type SwMessage } from './mobile/pwa';
 import { pushState, refresh as refreshPush } from './mobile/push';
 import { openFloors, openMore } from './mobile/menu';
+import { openInbox } from './ui/inbox/inbox';
 import { workerCard as card, type Filter, FILTERS, matches } from './mobile/cards';
 
 translatePage();
@@ -325,7 +326,7 @@ $('btn-issues').addEventListener('click', () => openBoard('issues', net, boardAc
 $('btn-pulls').addEventListener('click', () => openBoard('pulls', net, boardActions()));
 $('btn-queue').addEventListener('click', () => openQueue(net, { openTerminal: openWorker }));
 $('btn-new').addEventListener('click', () => sendToWorker(L.lite.newTask));
-$('btn-more').addEventListener('click', () => openMore({ meeting: () => showMeeting() }));
+$('btn-more').addEventListener('click', () => openMore({ meeting: () => showMeeting(), inbox: () => openInbox() }));
 // Back to the list, at the top.
 $('btn-workers').addEventListener('click', () => {
   closeAllModals();
@@ -383,7 +384,8 @@ function pendingWorker() {
 }
 
 registerApp((m: SwMessage) => {
-  if (m.t === 'open') goTo(m.floor, m.workerId);
+  if (m.t === 'open' && new URL(m.url, location.origin).searchParams.get('wo')) openInbox(new URL(m.url, location.origin).searchParams.get('wo')!);
+  else if (m.t === 'open') goTo(m.floor, m.workerId);
   else if (m.data.kind === 'needs_input') navigator.vibrate?.([120, 60, 120]);
 });
 const checkPush = () => void pushState().then((st) => (pushOn = st === 'on'));
@@ -393,6 +395,7 @@ window.addEventListener('focus', checkPush);
 {
   const q = new URLSearchParams(location.search);
   if (q.get('worker')) goTo(q.get('floor') ?? undefined, q.get('worker')!);
+  if (q.get('wo')) openInbox(q.get('wo')!);
   const f = q.get('filter') as Filter | null;
   if (f && FILTERS.includes(f)) filter = f;
   if (q.get('new')) setTimeout(() => store.project && sendToWorker(L.lite.newTask), 1500);

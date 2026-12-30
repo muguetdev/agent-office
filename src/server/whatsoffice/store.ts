@@ -10,6 +10,7 @@ import type { WoImage, WoMember, WoMessage, WoThread, WorkerInfo } from '../../s
 import { isBusy } from '../../shared/status.js';
 import { findWorker } from '../office-workers.js';
 import { WoGroups, type Group } from './groups.js';
+import { isPersonRef, WoPeople, type PConversation, type PeopleDeps } from './people.js';
 
 /** The most conversations kept (the quietest go first), messages each, and characters a message. */
 export const MAX_THREADS = 300;
@@ -44,6 +45,8 @@ export interface WoDeps {
   may(owner: string | undefined, floor: string): boolean;
   /** Keeps the conversations (debounced by whoever saves). */
   save(data: WoData): void;
+  /** The people using the office, as contacts (see people.ts): none when left out. */
+  people?: Pick<PeopleDeps, 'people' | 'may' | 'notify'>;
   now?: () => number;
 }
 
@@ -68,6 +71,8 @@ export interface WoData {
   threads: Thread[];
   /** Its groups (see groups.ts). */
   groups?: Group[];
+  /** Its conversations with people (see people.ts). */
+  people?: PConversation[];
 }
 
 /** Someone a worker can message. */
@@ -83,6 +88,8 @@ export interface Contact {
   task?: string;
   you?: true;
   unread?: number;
+  /** A person using the office (Name@people), not a worker. */
+  person?: true;
 }
 
 interface Party {
@@ -119,6 +126,8 @@ export class WhatsOffice {
   private now: () => number;
   /** The groups (#backend, #incident-42), told and shown with the pair conversations. */
   readonly groups: WoGroups;
+  /** The people using the office, as contacts. */
+  readonly people: WoPeople;
 
   constructor(
     private deps: WoDeps,
@@ -137,6 +146,20 @@ export class WhatsOffice {
         tell: (p) => this.tell({ floor: p.floor, id: p.id }),
       },
       saved?.groups,
+    );
+    this.people = new WoPeople(
+      {
+        now: () => this.now(),
+        people: () => deps.people?.people() ?? [],
+        may: (key, floor) => deps.people?.may(key, floor) ?? false,
+        notify: (...a) => deps.people?.notify(...a),
+        floors: () => deps.floors(),
+        party: (p) => this.party(p),
+        changed: () => this.changed(),
+        show: (p) => this.show({ floor: p.floor, id: p.id }),
+        tell: (p) => this.tell({ floor: p.floor, id: p.id }),
+      },
+      saved?.people,
     );
     for (const t of saved?.threads ?? []) if (t?.id && Array.isArray(t.members) && t.members.length === 2 && Array.isArray(t.messages)) this.threads.set(t.id, { ...t, dropped: t.dropped ?? 0 });
   }
@@ -167,6 +190,7 @@ export class WhatsOffice {
         });
       }
     }
+    for (const p of this.people.contacts(me)) out.push({ name: p.name, id: p.address, address: p.address, floor: 'people', floorName: 'a person using the office', status: 'person', person: true, ...(p.unread ? { unread: p.unread } : {}) });
     return out;
   }
 
@@ -175,7 +199,9 @@ export class WhatsOffice {
     const msg = text.trim();
     if (!msg && !image) return 'Say what to tell them: message';
     if (msg.length > MAX_TEXT) return `Keep it under ${MAX_TEXT} characters`;
+    if (isPersonRef(to) && typeof this.people.find(me, to) !== 'string') return this.people.send(me, to, msg, image);
     const found = this.find(me, to);
+    if (typeof found === 'string' && isPersonRef(to)) return this.people.find(me, to) as string;
     if (typeof found === 'string') return found;
     if (found.floor.id === me.floor && found.w.id === me.id) return "That's you";
     const self = this.party(me);
@@ -226,6 +252,10 @@ export class WhatsOffice {
    */
   read(me: Party, from?: string, last = 30): { conversations: { with: string; address: string; messages: { from: string; text: string; at: string; image?: WoImage }[] }[] } | string {
     const pick: Thread[] = [];
+    if (from && isPersonRef(from) && typeof this.people.find(me, from) !== 'string') {
+      const r = this.people.read(me, from, last);
+      return typeof r === 'string' ? r : { conversations: r };
+    }
     if (from) {
       const found = this.find(me, from);
       if (typeof found === 'string') return found;
@@ -253,6 +283,8 @@ export class WhatsOffice {
     }
     const inGroups = from ? [] : this.groups.read(me);
     if (typeof inGroups !== 'string') conversations.push(...inGroups);
+    const fromPeople = from ? [] : this.people.read(me);
+    if (typeof fromPeople !== 'string') conversations.push(...fromPeople);
     return { conversations };
   }
 
@@ -263,7 +295,7 @@ export class WhatsOffice {
       const m = t.messages.find((x) => x.image?.id === id);
       if (m) return m.image;
     }
-    return this.groups.imageOf(me, id);
+    return this.groups.imageOf(me, id) ?? this.people.imageOf(me, id);
   }
 
   // ---- For people --------------------------------------------------------------------------------------
@@ -274,15 +306,17 @@ export class WhatsOffice {
       .filter((t) => t.members.some((m) => is(m, p)))
       .sort((a, b) => b.at - a.at)
       .map((t) => {
-        const me = is(t.members[0], p) ? 0 : 1;
+        const me: 0 | 1 = is(t.members[0], p) ? 0 : 1;
         return { ...summary(t), me, unread: Math.max(0, t.dropped + t.messages.length - t.members[me].read) };
-      });
+      })
+      .concat(this.people.threadsOf(p))
+      .sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));
   }
 
   /** One of a worker's conversations, its messages as they are (people looking don't mark them read). */
   messagesOf(p: Party, id: string): { thread: WoThread & { me: 0 | 1 }; messages: WoMessage[] } | undefined {
     const t = this.threads.get(id);
-    if (!t || !t.members.some((m) => is(m, p))) return undefined;
+    if (!t || !t.members.some((m) => is(m, p))) return this.people.messagesOf(p, id);
     return { thread: { ...summary(t), me: is(t.members[0], p) ? 0 : 1 }, messages: t.messages };
   }
 
@@ -305,7 +339,7 @@ export class WhatsOffice {
       }
     }
     const seen = new Set<string>();
-    for (const { p, at, untold } of this.groups.everyone()) {
+    for (const { p, at, untold } of [...this.groups.everyone(), ...this.people.everyone()]) {
       if (seen.has(keyOf(p)) || (!untold && at <= recent)) continue;
       seen.add(keyOf(p));
       if (untold) this.tell(p);
@@ -380,7 +414,8 @@ export class WhatsOffice {
       if (m && t.dropped + t.messages.length > m.told) waiting.push({ t, m });
     }
     const groups = this.groups.waiting(p);
-    if (!waiting.length && !groups.length) return;
+    const people = this.people.waiting(p);
+    if (!waiting.length && !groups.length && !people.length) return;
     const { floor, w } = found;
     // In the middle of a turn, or waiting on a person: it hears once that's over.
     if (isBusy(w.status)) return;
@@ -391,6 +426,10 @@ export class WhatsOffice {
       const other = t.members.find((x) => !is(x, p))!;
       from.push(`${other.name} (${other.floorName})`);
     }
+    for (const x of people) {
+      n += x.n;
+      from.push(x.label);
+    }
     const line = tellLine(n, from, groups);
     this.telling.add(key);
     try {
@@ -399,6 +438,7 @@ export class WhatsOffice {
       if (err) return;
       for (const { t, m } of waiting) m.told = t.dropped + t.messages.length;
       for (const g of groups) g.mark();
+      for (const x of people) x.mark();
       this.changed();
     } finally {
       this.telling.delete(key);
@@ -420,6 +460,9 @@ export class WhatsOffice {
     }
     const g = this.groups.inbox(p);
     unread += g.unread;
+    const fromPeople = this.people.inbox(p);
+    unread += fromPeople.unread;
+    if (fromPeople.last && (!last || fromPeople.last.at > last.at)) last = { name: fromPeople.last.name, floor: '👤', at: fromPeople.last.at };
     if (g.last && (!last || g.last.at > last.at)) last = { name: g.last.name, floor: '', at: g.last.at, group: true };
     const next = unread || (last && this.now() - last.at < RECENT_MS) ? { unread, ...(last ? { last } : {}) } : undefined;
     if (JSON.stringify(next) === JSON.stringify(found.w.inbox)) return;
@@ -429,7 +472,7 @@ export class WhatsOffice {
   }
 
   private changed() {
-    this.deps.save({ threads: [...this.threads.values()], groups: this.groups.data() });
+    this.deps.save({ threads: [...this.threads.values()], groups: this.groups.data(), people: this.people.data() });
   }
 }
 

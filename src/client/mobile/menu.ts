@@ -30,6 +30,7 @@ export function openFloors(net: Net) {
 
 export interface MoreDeps {
   meeting(): void;
+  inbox(): void;
 }
 
 /** ☰ More. */
@@ -46,6 +47,7 @@ export function openMore(deps: MoreDeps) {
     h(
       'div.sheet-list',
       {},
+      sheetRow('💬', L.whatsoffice.inbox, L.whatsoffice.inboxSub, { onclick: () => (modal.close(), deps.inbox()), right: '›' }),
       sheetRow('🤝', L.mobile.meeting, L.mobile.meetingSub, { onclick: () => (modal.close(), deps.meeting()), right: '›' }),
       sheetRow('🏢', L.mobile.to3d, L.mobile.to3dSub, { onclick: () => (location.href = '/?3d=1'), right: '›' }),
       sheetRow('🔄', L.mobile.reload, null, { onclick: () => location.reload(), right: '›' }),

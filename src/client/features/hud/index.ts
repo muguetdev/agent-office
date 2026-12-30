@@ -18,6 +18,7 @@ import { toggleFloorMenu } from '../../ui/floormenu';
 import { openHelp } from '../../ui/hud';
 import { mountHud } from '../../ui/menu';
 import { openServices } from '../../ui/services';
+import { inboxUnread, openInbox } from '../../ui/inbox/inbox';
 import { openSettings, type SettingsPane } from '../../ui/settings';
 import { needsSigningIn, openSignIns } from '../../ui/signins';
 import { openTeam } from '../../ui/team';
@@ -54,6 +55,7 @@ export function installHud(ctx: Ctx, core: CoreState, parts: HudParts) {
       { id: 'pulls', icon: '🔀', label: L.menu.pulls, section: 'Open', count: () => store.pulls.items.filter((p) => p.state === 'OPEN').length, run: () => openBoard('pulls', net, actions.boardActions()) },
       { id: 'queue', icon: '📋', label: L.menu.queue, section: 'Open', count: () => store.queue.tasks.filter((t) => t.status !== 'done').length, title: () => L.menu.queueTip, run: waiting.showQueue },
       { id: 'services', icon: '🌐', label: L.menu.services, section: 'Open', count: () => store.services.items.length, title: () => L.menu.servicesTip, run: () => openServices() },
+      { id: 'inbox', icon: '💬', label: L.whatsoffice.inbox, section: 'Open', count: () => inboxUnread(), title: () => L.whatsoffice.inboxTip, run: () => openInbox() },
       { id: 'whiteboard', icon: '📝', label: L.menu.whiteboard, section: 'Open', title: () => L.menu.whiteboardTip, run: () => openWhiteboard(net) },
       // Up on the top bar while a meeting is on: what's being worked through in the meeting room.
       {
@@ -127,6 +129,8 @@ export function installHud(ctx: Ctx, core: CoreState, parts: HudParts) {
     settings,
     () => saveSettings(settings),
   );
+  // Workers' messages to you count on the ☰ menu's 💬 as they come.
+  inboxUnread(() => hud.refresh());
   ctx.keys.bind({
     code: 'Tab',
     preventDefault: true,

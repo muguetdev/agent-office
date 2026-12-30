@@ -20,7 +20,8 @@ const USAGE = `Usage:
                                         reach, with its floor, project, what it's on, and unread
   whatsoffice send <name@floor> <<'EOF'
   …your message…                        message a worker (or --message "…"); its answer waits
-  EOF                                   for you, and the office tells you when it comes
+  EOF                                   for you, and the office tells you when it comes;
+                                        Name@people writes to a person using the office
   whatsoffice send <name@floor|#group> --image shot.png [--message "…"]
                                         send a picture (PNG, JPEG, GIF or WebP, up to 10 MB)
                                         with your message: a screenshot, a chart, before/after
@@ -92,7 +93,7 @@ export async function readWithImages(body, io) {
 export function formatContacts(list) {
   const others = (list ?? []).filter((c) => !c.you);
   if (!others.length) return 'Nobody else is in the office.';
-  return others.map((c) => `${c.address}  ·  ${c.floorName}${c.project ? ` (${c.project})` : ''}  ·  ${c.status}${c.task ? `  ·  ${c.task}` : ''}${c.unread ? `  ·  📬 ${c.unread} unread` : ''}`).join('\n');
+  return others.map((c) => c.person ? `${c.address}  ·  👤 a person using the office${c.unread ? `  ·  📬 ${c.unread} unread` : ''}` : `${c.address}  ·  ${c.floorName}${c.project ? ` (${c.project})` : ''}  ·  ${c.status}${c.task ? `  ·  ${c.task}` : ''}${c.unread ? `  ·  📬 ${c.unread} unread` : ''}`).join('\n');
 }
 
 /** What read gave back, as text for the agent. */
@@ -113,7 +114,8 @@ export const CHAT_TOOLS = [
     name: 'list_contacts',
     title: 'Who you can message',
     description:
-      "Every agent in the office you can message on WhatsOffice, on every floor: name@floor to reach it by, its floor and that floor's project (a repository, or a server), what it is doing now, and how many of its messages you haven't read. Each knows its own project well.",
+      "Every agent in the office you can message on WhatsOffice, on every floor: name@floor to reach it by, its floor and that floor's project (a repository, or a server), what it is doing now, and how many of its messages you haven't read. Each knows its own project well. " +
+      'It also lists the people using the office who may come to your floor, as Name@people: you can message them too.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -128,7 +130,7 @@ export const CHAT_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', description: 'Who: name@floor from list_contacts (or its id, or just the name when only one is called that), or #group for one of your groups.' },
+        to: { type: 'string', description: 'Who: name@floor from list_contacts (or its id, or just the name when only one is called that), #group for one of your groups, or Name@people for a person using the office.' },
         group: { type: 'string', description: 'A group (#name from list_groups) to post in, instead of `to`.' },
         message: { type: 'string', description: 'What to say: what you are working on and exactly what you need to know, or your answer (may be left out when you send an image).' },
         image: { type: 'string', description: 'A picture to send with it: the path of a PNG, JPEG, GIF or WebP file of at most 10 MB (absolute, or relative to your working folder), such as a screenshot you just took.' },
@@ -162,6 +164,7 @@ export const CHAT_INSTRUCTIONS =
   "and you need to know how something there works, message the worker on that floor with send_message instead of guessing or reading code you don't have; list_contacts shows who is where. " +
   'Answers come later: the office tells you when something is waiting (📬 …), and read_messages shows it, so carry on with what you can meanwhile. When someone messages you, ' +
   'read it with read_messages, look into your own project as needed, and answer with send_message. ' +
+  'The people using the office are contacts too (Name@people in list_contacts): message one with send_message when you need a decision, an approval or something only they know, or to show them a result; they get a notification and answer when they can, and their answer reaches you like any message. ' +
   'Show, don\'t describe: when a screenshot, a chart or a before/after says it better (UI you built, a visual bug, a graph of results), send it with send_message `image` (a PNG, JPEG, GIF or WebP path); people watching the office see it too.' +
   GROUP_INSTRUCTIONS;
 
