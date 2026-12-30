@@ -82,6 +82,7 @@ bypass ufw, which is why every machine port is bound to `127.0.0.1`.
   "pidsLimit": 4096,
   "shmSize": "2g",
   "reserveMem": "3g",
+  "overcommit": 1.0,
   "subfolder": "/api/machines/{id}/desktop/",
   "tz": "America/Sao_Paulo",
   "readyTimeout": 90,
@@ -124,7 +125,13 @@ offices should prefix their ids (e.g. `<office>-<agent>`).
 ```
 
 `machines` counts every machine on the host (all offices).
-`maxMachines = floor((memTotal - reserveMem) / defaultMem)`.
+`maxMachines = floor((memTotal - reserveMem) * overcommit / defaultMem)`.
+`overcommit` (1.0 to 4.0, default 1.0) lets the machines' memory limits add up
+to more than the host has, since a machine rarely uses all of its limit: 1.5
+lets half as many again in. Each new machine still needs its memory actually
+free on the host (`memAvailable - reserveMem`) when it's made. The host has no
+swap to fall back on unless you add some, so raise it gradually and watch
+`docker stats`.
 
 ### `ce-machines create <id> [--mem 4g] [--cpus 2]`
 
@@ -141,7 +148,8 @@ subfolder and CDP answers `/json/version` (up to `readyTimeout`, 90 s):
 when a machine is restarted, so always take them from `create`/`list` right
 before opening forwards. `new` is false when an existing machine was returned.
 Errors include `host is at capacity (N of M machines)`, `not enough memory on
-host ...` (sum of memory limits would exceed `memTotal - reserveMem`) and
+host ...` (sum of memory limits would exceed `(memTotal - reserveMem) * overcommit`,
+or not that much memory free right now) and
 `machine id X is in use by another office`.
 
 Run as root on the host, `--office NAME` sets the owner (default `default`).

@@ -59,6 +59,11 @@ DEFAULTS = {
     "shmSize": "2g",
     # Memory kept free for the host itself when computing capacity.
     "reserveMem": "3g",
+    # How far the machines' memory limits together may go past what the host
+    # has (after reserveMem): machines rarely use all of their limit, so 1.5
+    # lets half as many again in. A new machine still needs its memory really
+    # free on the host (MemAvailable minus reserveMem) as it's made.
+    "overcommit": 1.0,
     # Web desktop path prefix; {id} is replaced by the machine id. It must
     # match the path the office's reverse proxy forwards unchanged.
     "subfolder": "/api/machines/{id}/desktop/",
@@ -255,11 +260,21 @@ def wait_ready(cfg, mid, deadline):
         time.sleep(1.5)
 
 
+def overcommit(cfg):
+    try:
+        f = float(cfg.get("overcommit", 1.0))
+    except (TypeError, ValueError):
+        raise Fail("overcommit must be a number (1.0 for none)")
+    if not 1.0 <= f <= 4.0:
+        raise Fail("overcommit must be between 1.0 and 4.0")
+    return f
+
+
 def capacity(cfg, machines=None):
     total, avail = meminfo()
     default_mem = parse_size(cfg["defaultMem"], "defaultMem")
     reserve = parse_size(cfg["reserveMem"], "reserveMem")
-    max_machines = max(0, math.floor((total - reserve) / default_mem))
+    max_machines = max(0, math.floor((total - reserve) * overcommit(cfg) / default_mem))
     if machines is None:
         machines = inspect_machines()
     return total, avail, reserve, max_machines, machines
@@ -338,12 +353,14 @@ def cmd_create(cfg, office, args):
             if c["State"]["Status"] != "running":
                 docker("start", "ce-" + mid)
         else:
-            total, _, reserve, max_machines, machines = capacity(cfg)
+            total, avail, reserve, max_machines, machines = capacity(cfg)
             if len(machines) >= max_machines:
                 raise Fail("host is at capacity (%d of %d machines)" % (len(machines), max_machines))
             committed = sum((m.get("HostConfig") or {}).get("Memory") or 0 for m in machines)
-            if committed + mem > total - reserve:
+            if committed + mem > (total - reserve) * overcommit(cfg):
                 raise Fail("not enough memory on host for another %s machine" % mem_text)
+            if avail - reserve < mem:
+                raise Fail("not enough free memory on host right now for another %s machine" % mem_text)
             run = [
                 "run", "-d",
                 "--name", "ce-" + mid,
