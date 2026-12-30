@@ -3843,6 +3843,9 @@ Options:
     added: (who: string, names: string) => `${who} added ${names}`,
     left: (who: string) => `${who} left`,
     talkingGroup: (name: string) => `💬 ${name}`,
+    photo: '🖼️ Image',
+    openImage: 'Open the image full size',
+    imageGone: '🖼️ Image no longer kept',
   },
   visitors: {
     app: { desktop: '🖥️ Claude app', cli: '⌨️ Terminal', ide: '🧩 IDE', other: '🤖 Claude Code' },

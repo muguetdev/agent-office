@@ -3862,6 +3862,9 @@ ${dir}/ 아래의 worktree와 office/* 브랜치를 제거합니다.
     added: (who: string, names: string) => `${who} 님이 ${names} 님을 추가했습니다`,
     left: (who: string) => `${who} 님이 나갔습니다`,
     talkingGroup: (name: string) => `💬 ${name}`,
+    photo: '🖼️ 이미지',
+    openImage: '이미지를 원래 크기로 열기',
+    imageGone: '🖼️ 더 이상 보관하지 않는 이미지',
   },
   visitors: {
     app: { desktop: '🖥️ Claude 앱', cli: '⌨️ 터미널', ide: '🧩 IDE', other: '🤖 Claude Code' },

@@ -2,12 +2,14 @@
 // and its groups, and one of them (GET /api/whatsoffice/thread?floor=&worker=&id=, or /group for a
 // group). Signed in, not a guest (the router), on a floor the session may go to, a worker there; a
 // group only when the session may go to every member's floor, and only its messages from floors the
-// session may go to. Looking doesn't mark anything read.
+// session may go to. Looking doesn't mark anything read. A message's picture is
+// GET /api/whatsoffice/image?floor=&worker=&thread= (or &group=)&image=, on the same terms as its conversation.
 import type { Route } from '../router.js';
 import { str } from '../../office/input.js';
 import { floorParam } from './files.js';
 import { send } from '../util.js';
-import { whatsOfficeOf } from '../../whatsoffice/index.js';
+import { whatsOfficeOf, woImagesOf } from '../../whatsoffice/index.js';
+import { imageHeaders } from '../../whatsoffice/images.js';
 import { mayEnter, whoOf } from '../../office/access.js';
 
 export const whatsOfficeRoutes = {
@@ -27,6 +29,16 @@ export const whatsOfficeRoutes = {
       if (p === '/api/whatsoffice/group') {
         const r = wo.groups.threadOf(me, str(url.searchParams.get('id'), 16), see);
         return r ? send(res, 200, r) : send(res, 404, { error: 'No such group' });
+      }
+      if (p === '/api/whatsoffice/image') {
+        const want = str(url.searchParams.get('image'), 64);
+        const group = str(url.searchParams.get('group'), 16);
+        const messages = group ? wo.groups.threadOf(me, group, see)?.messages : wo.messagesOf(me, str(url.searchParams.get('thread'), 16))?.messages;
+        const img = want ? messages?.find((m) => m.image?.id === want)?.image : undefined;
+        const bytes = img && woImagesOf(ctx).read(img);
+        if (!img || !bytes) return send(res, 404, { error: 'No such image' });
+        res.writeHead(200, imageHeaders(img));
+        return void res.end(bytes);
       }
       if (p === '/api/whatsoffice/thread') {
         const r = wo.messagesOf(me, str(url.searchParams.get('id'), 16));

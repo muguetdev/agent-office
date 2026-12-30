@@ -6,7 +6,7 @@
 // through the hook server (hooks/office-chat.ts), as the whatsoffice command and the MCP tools
 // (bin/whatsoffice.js) do; people read it in the 💬 WhatsOffice window (http/routes/whatsoffice.ts).
 import { createHash } from 'node:crypto';
-import type { WoMember, WoMessage, WoThread, WorkerInfo } from '../../shared/protocol.js';
+import type { WoImage, WoMember, WoMessage, WoThread, WorkerInfo } from '../../shared/protocol.js';
 import { isBusy } from '../../shared/status.js';
 import { findWorker } from '../office-workers.js';
 import { WoGroups, type Group } from './groups.js';
@@ -101,7 +101,7 @@ function summary(t: Thread): WoThread {
     id: t.id,
     members: t.members.map(({ name, floor, floorName }) => ({ name, floor, floorName })) as WoThread['members'],
     count: t.dropped + t.messages.length,
-    ...(last ? { last: { from: last.from, text: last.text.slice(0, 200), at: last.at } } : {}),
+    ...(last ? { last: { from: last.from, text: last.text.slice(0, 200), at: last.at, ...(last.image ? { image: true as const } : {}) } } : {}),
   };
 }
 
@@ -170,10 +170,10 @@ export class WhatsOffice {
     return out;
   }
 
-  /** `me` messages `to` (name@floor, a name, or an id): where it went, or why not. */
-  send(me: Party, to: string, text: string): { thread: string; to: { name: string; floor: string }; hint?: string } | string {
+  /** `me` messages `to` (name@floor, a name, or an id), with a picture already kept if any: where it went, or why not. */
+  send(me: Party, to: string, text: string, image?: WoImage): { thread: string; to: { name: string; floor: string }; hint?: string } | string {
     const msg = text.trim();
-    if (!msg) return 'Say what to tell them: message';
+    if (!msg && !image) return 'Say what to tell them: message';
     if (msg.length > MAX_TEXT) return `Keep it under ${MAX_TEXT} characters`;
     const found = this.find(me, to);
     if (typeof found === 'string') return found;
@@ -182,7 +182,7 @@ export class WhatsOffice {
     if (!self) return 'You are not in the office';
     const other = { floor: found.floor.id, id: found.w.id };
     const t = this.thread(me, self, other, found);
-    t.messages.push({ from: is(t.members[0], me) ? 0 : 1, text: msg, at: this.now() });
+    t.messages.push({ from: is(t.members[0], me) ? 0 : 1, text: msg, at: this.now(), ...(image ? { image } : {}) });
     t.at = this.now();
     if (t.messages.length > MAX_MESSAGES) {
       const cut = t.messages.length - MAX_MESSAGES;
@@ -224,7 +224,7 @@ export class WhatsOffice {
    * What's waiting for `me`: every unread message, by conversation (its groups' too), marked read
    * now. With `from` (as for send), that conversation's latest `last` messages instead, read or not.
    */
-  read(me: Party, from?: string, last = 30): { conversations: { with: string; address: string; messages: { from: string; text: string; at: string }[] }[] } | string {
+  read(me: Party, from?: string, last = 30): { conversations: { with: string; address: string; messages: { from: string; text: string; at: string; image?: WoImage }[] }[] } | string {
     const pick: Thread[] = [];
     if (from) {
       const found = this.find(me, from);
@@ -243,7 +243,7 @@ export class WhatsOffice {
       const mine = t.members[mineAt];
       const other = t.members[1 - mineAt];
       const start = from ? Math.max(0, t.messages.length - last) : Math.max(0, mine.read - t.dropped);
-      const messages = t.messages.slice(start).map((m) => ({ from: m.from === mineAt ? 'you' : other.name, text: m.text, at: new Date(m.at).toISOString() }));
+      const messages = t.messages.slice(start).map((m) => ({ from: m.from === mineAt ? 'you' : other.name, text: m.text, at: new Date(m.at).toISOString(), ...(m.image ? { image: m.image } : {}) }));
       mine.read = mine.told = t.dropped + t.messages.length;
       return { with: `${other.name} (${other.floorName})`, address: `${other.name}@${other.floor}`, messages };
     });
@@ -254,6 +254,16 @@ export class WhatsOffice {
     const inGroups = from ? [] : this.groups.read(me);
     if (typeof inGroups !== 'string') conversations.push(...inGroups);
     return { conversations };
+  }
+
+  /** The picture `id` in a message `me` may read (its conversations', and its groups' it may see), if any. */
+  imageOf(me: Party, id: string): WoImage | undefined {
+    for (const t of this.threads.values()) {
+      if (!t.members.some((m) => is(m, me))) continue;
+      const m = t.messages.find((x) => x.image?.id === id);
+      if (m) return m.image;
+    }
+    return this.groups.imageOf(me, id);
   }
 
   // ---- For people --------------------------------------------------------------------------------------

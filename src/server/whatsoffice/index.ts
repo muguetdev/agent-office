@@ -6,6 +6,7 @@ import type { Ctx } from '../office/context.js';
 import type { Floor } from '../floor.js';
 import { mayEnter } from '../office/access.js';
 import { WhatsOffice, type WoData, type WoFloor } from './store.js';
+import { WoImages } from './images.js';
 
 const offices = new WeakMap<Ctx, WhatsOffice>();
 /** How often what's waiting is told again, and saving waits for more to come. */
@@ -59,4 +60,13 @@ export function whatsOfficeOf(ctx: Ctx): WhatsOffice {
   process.once('exit', flush);
   offices.set(ctx, wo);
   return wo;
+}
+
+const pictures = new WeakMap<Ctx, WoImages>();
+
+/** The pictures sent with WhatsOffice messages (see images.ts), in the office's .agent-office/whatsoffice-images/. */
+export function woImagesOf(ctx: Ctx): WoImages {
+  let im = pictures.get(ctx);
+  if (!im) pictures.set(ctx, (im = new WoImages(path.join(ctx.cfg.dataDir, 'whatsoffice-images'))));
+  return im;
 }

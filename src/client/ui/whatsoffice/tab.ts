@@ -10,6 +10,7 @@ import { store } from '../../state';
 import { L } from '../../i18n';
 import { avatar, day, hour, when } from './look';
 import { groupBubbles, groupHead, groupRow } from './groups';
+import { previewText, woPicture } from './image';
 
 /** How often it looks again while it's open. */
 const POLL_MS = 4000;
@@ -58,7 +59,7 @@ export function woTab(workerId: string): WoTab {
 
   function pairRow(c: Conversation): HTMLElement {
     const other = c.members[c.me === 0 ? 1 : 0];
-    const preview = c.last ? `${c.last.from === c.me ? `${L.whatsoffice.you}: ` : ''}${c.last.text.replace(/\s+/g, ' ')}` : '';
+    const preview = c.last ? `${c.last.from === c.me ? `${L.whatsoffice.you}: ` : ''}${previewText(c.last.text, c.last.image)}` : '';
     return h(
       'button.wo-item',
       { type: 'button', role: 'listitem', class: c.id === picked ? 'on' : '', onclick: () => pick(c.id) },
@@ -81,7 +82,7 @@ export function woTab(workerId: string): WoTab {
     const atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
     drawn = key;
     head.replaceChildren(...groupHead(group, backButton()));
-    msgs.replaceChildren(...groupBubbles(messages));
+    msgs.replaceChildren(...groupBubbles(messages, (img) => url('/api/whatsoffice/image', { group: group.id, image: img.id })));
     if (atEnd || !msgs.dataset.seen) msgs.scrollTop = msgs.scrollHeight;
     msgs.dataset.seen = '1';
   }
@@ -103,7 +104,7 @@ export function woTab(workerId: string): WoTab {
         items.push(h('div.wo-day', {}, d));
       }
       const mine = m.from === thread.me;
-      items.push(h(`div.wo-bubble.${mine ? 'mine' : 'theirs'}`, {}, h('span.wo-text', {}, m.text), h('span.wo-at', {}, hour(m.at))));
+      items.push(h(`div.wo-bubble.${mine ? 'mine' : 'theirs'}`, {}, m.image ? woPicture(m.image, url('/api/whatsoffice/image', { thread: thread.id, image: m.image.id })) : null, m.text ? h('span.wo-text', {}, m.text) : null, h('span.wo-at', {}, hour(m.at))));
     }
     msgs.replaceChildren(...items);
     if (atEnd || !msgs.dataset.seen) msgs.scrollTop = msgs.scrollHeight;

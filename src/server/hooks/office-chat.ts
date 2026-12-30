@@ -4,12 +4,16 @@
 // token says who's asking. /office/phone is the same for workers started when it was a phone call:
 // call and reply send, and hanging up just says done. Groups: GET /groups lists the worker's, POST
 // /group/create, /group/add and /group/leave change them, and send and read take a #group as `to` or
-// `from` (or as `group`).
+// `from` (or as `group`). A message may carry a picture (`image`: its bytes, base64, read by the
+// whatsoffice command where the worker is; see whatsoffice/images.ts), and GET /image?id= gives one
+// back to a worker that may read the message it came with.
 import type http from 'node:http';
 import type { Ctx } from '../office/context.js';
 import { str } from '../office/input.js';
 import { readBody, send } from '../http/util.js';
-import { whatsOfficeOf } from '../whatsoffice/index.js';
+import { whatsOfficeOf, woImagesOf } from '../whatsoffice/index.js';
+import { imageHeaders, MAX_IMAGE_BYTES } from '../whatsoffice/images.js';
+import type { WoImage } from '../../shared/protocol.js';
 import { MAX_TEXT } from '../whatsoffice/store.js';
 import { isGroupRef, MAX_MEMBERS } from '../whatsoffice/groups.js';
 
@@ -28,10 +32,17 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
   const action = url.pathname.slice(legacy ? '/office/phone'.length : '/office/chat'.length);
   if (req.method === 'GET' && (action === '/contacts' || action === '')) return send(res, 200, { contacts: wo.contacts(self) });
   if (req.method === 'GET' && action === '/groups') return send(res, 200, { groups: wo.groups.list(self) });
+  if (req.method === 'GET' && action === '/image') {
+    const img = wo.imageOf(self, str(url.searchParams.get('id'), 64));
+    const bytes = img && woImagesOf(ctx).read(img);
+    if (!img || !bytes) return send(res, 404, { error: 'No such image in your messages (or the office no longer keeps it)' });
+    res.writeHead(200, imageHeaders(img));
+    return void res.end(bytes);
+  }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
-  let b: { to?: unknown; message?: unknown; from?: unknown; call?: unknown; group?: unknown; name?: unknown; topic?: unknown; members?: unknown } = {};
+  let b: { to?: unknown; message?: unknown; from?: unknown; call?: unknown; group?: unknown; name?: unknown; topic?: unknown; members?: unknown; image?: unknown } = {};
   try {
-    const raw = await readBody(req, MAX_TEXT * 4 + 4096);
+    const raw = await readBody(req, MAX_TEXT * 4 + 4096 + (action === '/send' ? Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 1024 : 0));
     b = raw ? JSON.parse(raw) : {};
   } catch {
     return send(res, 400, { error: 'Send JSON' });
@@ -39,7 +50,17 @@ export async function officeChat(ctx: Ctx, req: http.IncomingMessage, res: http.
   const answer = (r: object | string) => (typeof r === 'string' ? send(res, 400, { error: r }) : send(res, 200, { ok: true, ...r }));
   const message = typeof b.message === 'string' ? b.message : '';
   const group = str(b.group, 64) || (isGroupRef(b.to) ? str(b.to, 64) : '') || (isGroupRef(b.from) ? str(b.from, 64) : '');
-  if (action === '/send') return answer(group ? wo.groups.send(self, group, message, MAX_TEXT) : wo.send(self, str(b.to, 200), message));
+  if (action === '/send') {
+    let image: WoImage | undefined;
+    if (b.image !== undefined) {
+      const data = (b.image as { data?: unknown } | null)?.data;
+      if (typeof data !== 'string' || !data) return answer('Send the image as { data: base64 }');
+      const kept = woImagesOf(ctx).save(floor.id, `${floor.id}:${me.id}`, Buffer.from(data, 'base64'));
+      if (typeof kept === 'string') return answer(kept);
+      image = kept;
+    }
+    return answer(group ? wo.groups.send(self, group, message, MAX_TEXT, image) : wo.send(self, str(b.to, 200), message, image));
+  }
   if (action === '/read') {
     if (!group) return answer(wo.read(self, str(b.from, 200) || undefined));
     const r = wo.groups.read(self, group);

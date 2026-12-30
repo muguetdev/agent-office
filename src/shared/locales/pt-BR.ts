@@ -3851,6 +3851,9 @@ Opções:
     added: (who: string, names: string) => `${who} adicionou ${names}`,
     left: (who: string) => `${who} saiu`,
     talkingGroup: (name: string) => `💬 ${name}`,
+    photo: '🖼️ Imagem',
+    openImage: 'Abrir a imagem em tamanho real',
+    imageGone: '🖼️ Imagem não está mais guardada',
   },
   visitors: {
     app: { desktop: '🖥️ App do Claude', cli: '⌨️ Terminal', ide: '🧩 IDE', other: '🤖 Claude Code' },

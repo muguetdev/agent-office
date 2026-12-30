@@ -2,7 +2,8 @@
 // conversations (# for a face, how many are in it, the last message with who said it, and how many
 // it hasn't read), and one open as bubbles with each author's name over theirs, and what happened in
 // it (made, someone added, someone left) as chips between them.
-import type { WoGroup, WoGroupMessage } from '../../../shared/protocol';
+import type { WoGroup, WoGroupMessage, WoImage } from '../../../shared/protocol';
+import { previewText, woPicture } from './image';
 import { h } from '../dom';
 import { L } from '../../i18n';
 import { avatar, day, hour, hue, when } from './look';
@@ -19,7 +20,7 @@ function eventLine(m: Pick<WoGroupMessage, 'from' | 'event' | 'names'>): string 
 export function groupRow(g: WoGroup, on: boolean, pick: () => void): HTMLElement {
   const t = L.whatsoffice;
   const last = g.last;
-  const preview = !last ? '' : last.event ? eventLine(last) : `${last.mine ? t.you : last.from}: ${last.text.replace(/\s+/g, ' ')}`;
+  const preview = !last ? '' : last.event ? eventLine(last) : `${last.mine ? t.you : last.from}: ${previewText(last.text, last.image)}`;
   return h(
     'button.wo-item.wo-item-group',
     {
@@ -46,8 +47,8 @@ export function groupHead(g: WoGroup, back: HTMLElement): HTMLElement[] {
   return [back, avatar(g.name, true), h('span.wo-chat-title', {}, h('span.wo-chat-name', {}, `#${g.name}`), h('span.wo-chat-floor', { title: names }, g.topic ? `${g.topic} · ${names}` : names))];
 }
 
-/** A group's messages as bubbles, with each other author's name and floor over theirs. */
-export function groupBubbles(messages: WoGroupMessage[]): HTMLElement[] {
+/** A group's messages as bubbles, with each other author's name and floor over theirs (`src`: where a picture's served). */
+export function groupBubbles(messages: WoGroupMessage[], src: (img: WoImage) => string): HTMLElement[] {
   let today = '';
   let prev = '';
   const items: HTMLElement[] = [];
@@ -71,7 +72,8 @@ export function groupBubbles(messages: WoGroupMessage[]): HTMLElement[] {
         `div.wo-bubble.${m.mine ? 'mine' : 'theirs'}`,
         {},
         named ? h('span.wo-author', { style: `color:hsl(${hue(m.from)} 60% 35%)` }, m.from, h('span.wo-author-floor', {}, ` · ${m.floorName}`)) : null,
-        h('span.wo-text', {}, m.text),
+        m.image ? woPicture(m.image, src(m.image)) : null,
+        m.text ? h('span.wo-text', {}, m.text) : null,
         h('span.wo-at', {}, hour(m.at)),
       ),
     );

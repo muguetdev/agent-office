@@ -8,7 +8,7 @@
 // group never spans two accounts that can't see each other's floors. Reading shows only messages
 // from floors the reader may reach, and people see a group only when they may go to every member's floor.
 import { randomBytes } from 'node:crypto';
-import type { WoGroup, WoGroupEvent, WoGroupMessage, WoMember, WorkerInfo } from '../../shared/protocol.js';
+import type { WoGroup, WoGroupEvent, WoGroupMessage, WoImage, WoMember, WorkerInfo } from '../../shared/protocol.js';
 import type { WoFloor } from './store.js';
 
 /** The most groups kept (the quietest go first), members a group, messages each, and a topic's characters. */
@@ -39,6 +39,7 @@ interface Message {
   at: number;
   event?: WoGroupEvent;
   names?: string[];
+  image?: WoImage;
 }
 
 export interface Group {
@@ -72,7 +73,7 @@ export interface GroupDeps {
 export interface GroupRead {
   with: string;
   address: string;
-  messages: { from: string; text: string; at: string }[];
+  messages: { from: string; text: string; at: string; image?: WoImage }[];
 }
 
 /** What's waiting for a member in a group, for the line that tells it (see store.ts tell). */
@@ -247,7 +248,7 @@ export class WoGroups {
             ? {
                 last: {
                   from: last.by.name,
-                  text: last.event ? eventText(last) : last.text.slice(0, 200),
+                  text: last.event ? eventText(last) : last.text.slice(0, 200) || (last.image ? '[image]' : ''),
                   at: new Date(last.at).toISOString(),
                 },
               }
@@ -257,15 +258,15 @@ export class WoGroups {
   }
 
   /** `me` posts in one of its groups: where it went, or why not. */
-  send(me: Party, ref: string, text: string, maxText: number): { group: string; to: number } | string {
+  send(me: Party, ref: string, text: string, maxText: number, image?: WoImage): { group: string; to: number } | string {
     const msg = text.trim();
-    if (!msg) return 'Say what to tell them: message';
+    if (!msg && !image) return 'Say what to tell them: message';
     if (msg.length > maxText) return `Keep it under ${maxText} characters`;
     const self = this.deps.party(me);
     if (!self) return 'You are not in the office';
     const g = this.groupOf(me, ref);
     if (typeof g === 'string') return g;
-    this.push(g, { by: this.by(me, self), text: msg, at: this.deps.now() });
+    this.push(g, { by: this.by(me, self), text: msg, at: this.deps.now(), ...(image ? { image } : {}) });
     const mine = g.members.find((m) => is(m, me))!;
     mine.read = mine.told = total(g);
     this.deps.changed();
@@ -296,6 +297,7 @@ export class WoGroups {
           from: is(x.by, me) ? 'you' : `${x.by.name} (${x.by.floorName})`,
           text: x.event ? `— ${eventText(x)}` : x.text,
           at: new Date(x.at).toISOString(),
+          ...(x.image ? { image: x.image } : {}),
         })),
       };
     });
@@ -404,7 +406,17 @@ export class WoGroups {
       at: x.at,
       ...(x.event ? { event: x.event } : {}),
       ...(x.names ? { names: x.names } : {}),
+      ...(x.image ? { image: x.image } : {}),
     };
+  }
+
+  /** The picture `id` in a message of `me`'s groups it may see, if any. */
+  imageOf(me: Party, id: string): WoImage | undefined {
+    for (const g of this.mine(me)) {
+      const m = this.visible(me, g).find((x) => x.image?.id === id);
+      if (m) return m.image;
+    }
+    return undefined;
   }
 
   private mine(p: Party): Group[] {

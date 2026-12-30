@@ -12,6 +12,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { send, UsageError } from './office-machine.js';
+import { fetchImages, imageDir, imageLine, readImage } from './whatsoffice-images.js';
 import { GROUP_INSTRUCTIONS, GROUP_TOOLS, GROUP_USAGE, groupCommand, postedTo, runGroupTool } from './whatsoffice-groups.js';
 
 const USAGE = `Usage:
@@ -20,8 +21,12 @@ const USAGE = `Usage:
   whatsoffice send <name@floor> <<'EOF'
   …your message…                        message a worker (or --message "…"); its answer waits
   EOF                                   for you, and the office tells you when it comes
+  whatsoffice send <name@floor|#group> --image shot.png [--message "…"]
+                                        send a picture (PNG, JPEG, GIF or WebP, up to 10 MB)
+                                        with your message: a screenshot, a chart, before/after
   whatsoffice read [name@floor]         read what's waiting for you (marks it read); with a
-                                        worker, your conversation with it
+                                        worker, your conversation with it. Pictures in it are
+                                        saved here and their paths shown, to open and look at
 ${GROUP_USAGE}`;
 
 const ENV = ['AGENT_OFFICE_HOOK_URL', 'AGENT_OFFICE_WORKER_ID', 'AGENT_OFFICE_HOOK_TOKEN'];
@@ -58,6 +63,31 @@ export async function chatCall(what, body, io) {
   return answer;
 }
 
+/** A message's picture's bytes, from the office (only one in a message this worker may read). */
+export async function chatImage(id, io) {
+  const office = officeEnv(io.env);
+  const url = new URL(`${office.url}/office/chat/image`);
+  url.searchParams.set('worker', office.worker);
+  url.searchParams.set('id', id);
+  const res = await (io.send ?? send)({ method: 'GET', url: url.href, headers: { authorization: `Bearer ${office.token}` }, timeout: TIMEOUT_MS * 2 });
+  if (res.status !== 200) {
+    let why = '';
+    try {
+      why = JSON.parse(res.data.toString('utf8')).error ?? '';
+    } catch {
+      // not JSON
+    }
+    throw new Error(why || `the office said no (${res.status})`);
+  }
+  return res.data;
+}
+
+/** Reads what's waiting (or one conversation), with its pictures fetched to this computer. */
+export async function readWithImages(body, io) {
+  const r = await chatCall('read', body, io);
+  return fetchImages(r, (id) => chatImage(id, io), imageDir(io.env));
+}
+
 /** The contacts, one per line. */
 export function formatContacts(list) {
   const others = (list ?? []).filter((c) => !c.you);
@@ -70,7 +100,7 @@ export function formatRead(r) {
   const convs = r.conversations ?? [];
   if (!convs.length) return 'Nothing new.';
   return convs
-    .map((c) => [`── ${c.with} (reply with send_message to ${c.address}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}: ${m.text}`)].join('\n'))
+    .map((c) => [`── ${c.with} (reply with send_message to ${c.address}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}: ${m.text}${imageLine(m)}`)].join('\n'))
     .join('\n\n');
 }
 
@@ -93,15 +123,16 @@ export const CHAT_TOOLS = [
     description:
       "Sends a message to another worker in the office (on any floor), in your conversation with it: a question about how something in its project works, what you need from it for an integration, or your answer to what it asked. It reads it when it's free; its answer waits for you, and the office tells you when it comes (📬 …), so carry on with what you can meanwhile. " +
       'To post in one of your groups, give its #name as `to` (or as `group`). ' +
-      'When the same thing concerns two or more workers (a project, a decision, a problem several of you touch), do not message them one by one: post in a group that has them all, or make one with create_group first.',
+      'When the same thing concerns two or more workers (a project, a decision, a problem several of you touch), do not message them one by one: post in a group that has them all, or make one with create_group first. ' +
+      'When a picture says it better than words (a screenshot of the UI you built or of an error, a chart, before/after), attach it with `image` instead of describing it: people watching the office see it in the conversation, and the other worker gets a file it can open.',
     inputSchema: {
       type: 'object',
       properties: {
         to: { type: 'string', description: 'Who: name@floor from list_contacts (or its id, or just the name when only one is called that), or #group for one of your groups.' },
         group: { type: 'string', description: 'A group (#name from list_groups) to post in, instead of `to`.' },
-        message: { type: 'string', description: 'What to say: what you are working on and exactly what you need to know, or your answer.' },
+        message: { type: 'string', description: 'What to say: what you are working on and exactly what you need to know, or your answer (may be left out when you send an image).' },
+        image: { type: 'string', description: 'A picture to send with it: the path of a PNG, JPEG, GIF or WebP file of at most 10 MB (absolute, or relative to your working folder), such as a screenshot you just took.' },
       },
-      required: ['message'],
       additionalProperties: false,
     },
     annotations: { destructiveHint: false, openWorldHint: false },
@@ -109,7 +140,9 @@ export const CHAT_TOOLS = [
   {
     name: 'read_messages',
     title: 'Read your messages',
-    description: "Reads what's waiting for you on WhatsOffice, your groups' too (and marks it read); with `from`, your conversation with that worker, read or not; with `group`, that group's latest messages.",
+    description:
+      "Reads what's waiting for you on WhatsOffice, your groups' too (and marks it read); with `from`, your conversation with that worker, read or not; with `group`, that group's latest messages. " +
+      'A message with a picture shows the path of a local copy: open it with your Read tool to see it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -128,7 +161,8 @@ export const CHAT_INSTRUCTIONS =
   "WhatsOffice, the office's messages: when your work touches another project or system in the office (another floor's repository, a server a floor manages, an API or service a colleague owns) " +
   "and you need to know how something there works, message the worker on that floor with send_message instead of guessing or reading code you don't have; list_contacts shows who is where. " +
   'Answers come later: the office tells you when something is waiting (📬 …), and read_messages shows it, so carry on with what you can meanwhile. When someone messages you, ' +
-  'read it with read_messages, look into your own project as needed, and answer with send_message.' +
+  'read it with read_messages, look into your own project as needed, and answer with send_message. ' +
+  'Show, don\'t describe: when a screenshot, a chart or a before/after says it better (UI you built, a visual bug, a graph of results), send it with send_message `image` (a PNG, JPEG, GIF or WebP path); people watching the office see it too.' +
   GROUP_INSTRUCTIONS;
 
 /** A `to` or `from` that names a group (#name). */
@@ -140,10 +174,12 @@ export async function runChatTool(name, args, io) {
   if (name === 'list_contacts') return { text: formatContacts((await chatCall('contacts', undefined, io)).contacts) };
   if (name === 'send_message') {
     const group = a.group || (isGroup(a.to) ? a.to : undefined);
-    if (group) return { text: postedTo(await chatCall('send', { group, message: a.message }, io)) };
-    return { text: sent(await chatCall('send', { to: a.to, message: a.message }, io)) };
+    const image = a.image ? readImage(a.image, io.cwd) : undefined;
+    const message = typeof a.message === 'string' ? a.message : '';
+    if (group) return { text: postedTo(await chatCall('send', { group, message, ...(image ? { image } : {}) }, io)) };
+    return { text: sent(await chatCall('send', { to: a.to, message, ...(image ? { image } : {}) }, io)) };
   }
-  if (name === 'read_messages') return { text: formatRead(await chatCall('read', a.group ? { group: a.group } : a.from ? { from: a.from } : {}, io)) };
+  if (name === 'read_messages') return { text: formatRead(await readWithImages(a.group ? { group: a.group } : a.from ? { from: a.from } : {}, io)) };
   const group = await runGroupTool(name, a, (what, body) => chatCall(what, body, io));
   if (group) return group;
   throw new Error(`Unknown tool: ${name}`);
@@ -176,7 +212,7 @@ export async function main(argv, io = {}) {
   const stdin = io.stdin ?? process.stdin;
   const out = io.out ?? ((s) => process.stdout.write(s + '\n'));
   const err = io.err ?? ((s) => process.stderr.write(s + '\n'));
-  const ctx = { env, send: io.send };
+  const ctx = { env, send: io.send, cwd: io.cwd };
   try {
     const [cmd, ...rest] = argv;
     if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
@@ -186,6 +222,7 @@ export async function main(argv, io = {}) {
     const message = takeFlag(rest, 'message');
     const topic = takeFlag(rest, 'topic');
     const group = takeFlag(rest, 'group');
+    const imageFile = takeFlag(rest, 'image');
     const json = rest.includes('--json');
     const words = rest.filter((a) => a !== '--json');
     officeEnv(env);
@@ -202,7 +239,7 @@ export async function main(argv, io = {}) {
     }
     if (cmd === 'read' || cmd === 'inbox') {
       const ref = group ?? (isGroup(words[0]) ? words[0] : undefined);
-      const r = await chatCall('read', ref ? { group: ref } : words[0] ? { from: words[0] } : {}, ctx);
+      const r = await readWithImages(ref ? { group: ref } : words[0] ? { from: words[0] } : {}, ctx);
       out(json ? JSON.stringify(r, null, 2) : formatRead(r));
       return 0;
     }
@@ -210,13 +247,16 @@ export async function main(argv, io = {}) {
     if (cmd === 'send' || cmd === 'call' || cmd === 'reply') {
       const to = group ?? words[0];
       if (!to) throw new UsageError('Say who: name@floor (whatsoffice contacts lists them), or #group');
+      const image = imageFile !== undefined ? readImage(imageFile, io.cwd) : undefined;
       let text = message;
+      if (text === undefined && image && stdin.isTTY) text = '';
       if (text === undefined) {
         if (stdin.isTTY) throw new UsageError(`Give the message on stdin (whatsoffice send ${to} <<'EOF' … EOF) or with --message "…"`);
         text = await readStdin(stdin);
       }
-      if (group !== undefined || isGroup(to)) err(postedTo(await chatCall('send', { group: to, message: String(text) }, ctx)));
-      else err(sent(await chatCall('send', { to, message: String(text) }, ctx)));
+      const extra = image ? { image } : {};
+      if (group !== undefined || isGroup(to)) err(postedTo(await chatCall('send', { group: to, message: String(text), ...extra }, ctx)));
+      else err(sent(await chatCall('send', { to, message: String(text), ...extra }, ctx)));
       return 0;
     }
     if (cmd === 'hangup' || cmd === 'hang-up') return 0;
