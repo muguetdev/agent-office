@@ -17,6 +17,8 @@ export const MAX_MESSAGES = 300;
 export const MAX_TEXT = 20_000;
 /** How long after its last message a conversation still shows over a worker's head (ms). */
 export const RECENT_MS = 10 * 60_000;
+/** How far back separate messages to several workers count towards suggesting a group. */
+export const NUDGE_MS = 15 * 60_000;
 
 /** A floor, as WhatsOffice sees it. */
 export interface WoFloor {
@@ -169,7 +171,7 @@ export class WhatsOffice {
   }
 
   /** `me` messages `to` (name@floor, a name, or an id): where it went, or why not. */
-  send(me: Party, to: string, text: string): { thread: string; to: { name: string; floor: string } } | string {
+  send(me: Party, to: string, text: string): { thread: string; to: { name: string; floor: string }; hint?: string } | string {
     const msg = text.trim();
     if (!msg) return 'Say what to tell them: message';
     if (msg.length > MAX_TEXT) return `Keep it under ${MAX_TEXT} characters`;
@@ -194,7 +196,28 @@ export class WhatsOffice {
     this.show(me);
     this.show(other);
     this.tell(other);
-    return { thread: t.id, to: { name: found.w.name, floor: found.floor.name } };
+    const hint = this.groupHint(me);
+    return { thread: t.id, to: { name: found.w.name, floor: found.floor.name }, ...(hint ? { hint } : {}) };
+  }
+
+  /**
+   * When `me` has written to two or more workers one by one in the last NUDGE_MS, a nudge to talk to
+   * them together: the group of theirs that has them all, or to make one.
+   */
+  private groupHint(me: Party): string | undefined {
+    const since = this.now() - NUDGE_MS;
+    const others: Member[] = [];
+    for (const t of this.threads.values()) {
+      const mine = t.members.findIndex((m) => is(m, me));
+      if (mine < 0 || !t.messages.some((m) => m.from === mine && m.at >= since)) continue;
+      others.push(t.members[mine === 0 ? 1 : 0]);
+    }
+    if (others.length < 2) return undefined;
+    const them = others.map((m) => `${m.name}@${m.floor}`);
+    const has = this.groups.list(me).find((g) => them.every((a) => g.members.includes(a)));
+    const whom = them.join(', ');
+    if (has) return `You have messaged ${whom} one by one in the last ${NUDGE_MS / 60_000} minutes, and #${has.name} has all of them: if it's the same matter, post there instead (send_message to "#${has.name}").`;
+    return `You have messaged ${whom} one by one in the last ${NUDGE_MS / 60_000} minutes: if it's the same matter (a project, a decision, a problem), make a group with all of them (create_group) and talk there, so everyone sees the whole conversation.`;
   }
 
   /**

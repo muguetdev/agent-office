@@ -35,7 +35,7 @@ export const GROUP_TOOLS = [
     name: 'create_group',
     title: 'Make a WhatsOffice group',
     description:
-      'Makes a WhatsOffice group (#name) for a project or a specific problem, with the workers you name (any you can message: list_contacts), so all of you talk in one place. ' +
+      'Use it without being asked whenever you would otherwise tell or ask two or more workers the same thing. Makes a WhatsOffice group (#name) for a project or a specific problem, with the workers you name (any you can message: list_contacts), so all of you talk in one place. ' +
       'Post in it with send_message to "#name"; every other member is told when something is waiting. You are a member; each member is told it was added.',
     inputSchema: {
       type: 'object',
@@ -101,7 +101,8 @@ export const GROUP_TOOLS = [
 ];
 
 export const GROUP_INSTRUCTIONS =
-  ' For work that involves several workers at once (a project, an incident), make a group with create_group and talk there with send_message to "#name"; list_groups shows yours.';
+  ' Groups: as soon as something involves two or more other workers (a project, an incident, a decision, workers you hired to do something together), make a group for it with create_group on your own, without waiting to be asked, ' +
+  'and talk there with send_message to "#name" instead of messaging each one, so everyone sees the whole conversation; list_groups shows yours, and add_to_group brings in whoever joins later.';
 
 /** The groups, one per line. */
 export function formatGroups(groups) {

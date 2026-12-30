@@ -74,7 +74,7 @@ export function formatRead(r) {
     .join('\n\n');
 }
 
-const sent = (r) => `Sent to ${r.to?.name ?? '?'} (${r.to?.floor ?? '?'}). Their answer waits for you; the office tells you when it comes, so carry on with what you can meanwhile.`;
+const sent = (r) => `Sent to ${r.to?.name ?? '?'} (${r.to?.floor ?? '?'}). Their answer waits for you; the office tells you when it comes, so carry on with what you can meanwhile.${r.hint ? `\n${r.hint}` : ''}`;
 
 // --- MCP tools, served by bin/office-workers.js mcp ---------------------------------------------
 
@@ -92,7 +92,8 @@ export const CHAT_TOOLS = [
     title: 'Message a worker',
     description:
       "Sends a message to another worker in the office (on any floor), in your conversation with it: a question about how something in its project works, what you need from it for an integration, or your answer to what it asked. It reads it when it's free; its answer waits for you, and the office tells you when it comes (📬 …), so carry on with what you can meanwhile. " +
-      'To post in one of your groups, give its #name as `to` (or as `group`).',
+      'To post in one of your groups, give its #name as `to` (or as `group`). ' +
+      'When the same thing concerns two or more workers (a project, a decision, a problem several of you touch), do not message them one by one: post in a group that has them all, or make one with create_group first.',
     inputSchema: {
       type: 'object',
       properties: {

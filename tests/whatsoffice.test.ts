@@ -129,3 +129,21 @@ test('only floors your owner may reach; names that clash need the floor; never y
   assert.equal(open.wo.send(nova, 'n1', 'hi'), "That's you");
   assert.match(String(open.wo.send(nova, 'p2', '  ')), /Say what/);
 });
+
+test('writing to two or more workers one by one suggests a group, or the group that has them all', () => {
+  const { wo, tick } = office();
+  const first = wo.send(nova, 'p1', 'The deploy is at 5');
+  assert.ok(typeof first === 'object' && !first.hint, 'one worker is just a conversation');
+  const second = wo.send(nova, 'p2', 'The deploy is at 5');
+  assert.ok(typeof second === 'object' && second.hint);
+  assert.match(second.hint!, /create_group/);
+  assert.match(second.hint!, /Pixel@crivo, Pixel@crivo/);
+  const g = wo.groups.create(nova, 'deploy', undefined, ['p1', 'p2']);
+  assert.ok(typeof g === 'object', String(g));
+  const third = wo.send(nova, 'p1', 'Moved to 6');
+  assert.ok(typeof third === 'object' && third.hint);
+  assert.match(third.hint!, /#deploy/);
+  tick(16 * 60_000);
+  const later = wo.send(nova, 'p1', 'Done');
+  assert.ok(typeof later === 'object' && !later.hint, 'older messages no longer count');
+});
