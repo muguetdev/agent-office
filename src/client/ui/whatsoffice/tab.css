@@ -47,3 +47,5 @@
 .wo-img-link { display: block; margin: 0 -5px 4px; }
 .wo-img { display: block; max-width: 100%; max-height: 320px; min-width: 80px; min-height: 40px; border-radius: 6px; object-fit: contain; background: rgba(0, 0, 0, 0.04); cursor: zoom-in; }
 .wo-img-gone { display: block; font-size: 12px; font-style: italic; color: #667781; }
+.wo-group-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: #667781; }
+.wo-paused { color: #b25e00; font-weight: 700; }

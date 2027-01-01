@@ -1,6 +1,7 @@
 // WhatsOffice's groups (server/whatsoffice/groups.ts, bin/whatsoffice-groups.js): a worker makes a
-// #group with workers it may message, a message in it waits for every other member, each is told in
-// the same one line as its pair messages (the author never), and reads it with read. Who may be in
+// #group with workers it may message, a message in it waits for every other member, the ones it
+// mentions are told in the same one line as their pair messages (the author never; see
+// whatsoffice-quiet.test.ts for who's told when), and reads it with read. Who may be in
 // one follows who may message whom, across two accounts' floors, and people only see a group when
 // they may go to every member's floor. Names, sizes and members are checked, and the command and
 // the MCP tools say the right thing to the office.
@@ -67,12 +68,16 @@ test('a group: made with workers you may message, each told once it was added, m
   assert.match(typed.a[0], /^📬 WhatsOffice: Vito added you to #backend \(the payments API\)\./);
   assert.equal(typed.v, undefined);
 
-  assert.ok(typeof wo.groups.send(vito, '#backend', 'Who owns the webhook retries?', 20_000) !== 'string');
-  // A message: every other member is told in a line, without the message in it; the author isn't.
-  assert.match(typed.a[1], /^📬 WhatsOffice: 1 message in #backend\. Read them with the read_messages tool/);
+  const sent = wo.groups.send(vito, '#backend', '@ana who owns the webhook retries?', 20_000);
+  assert.ok(typeof sent !== 'string');
+  assert.deepEqual(sent.woke, ['Ana@api']);
+  // A message: the member it mentions is told in a line, without the message in it; the others
+  // (Bia) wait to hear of it, and the author isn't told.
+  assert.match(typed.a[1], /^📬 WhatsOffice: 1 message in #backend \(you are mentioned\)\. Read them with the read_messages tool/);
   assert.doesNotMatch(typed.a[1], /webhook/);
-  assert.equal(typed.b.length, 2);
+  assert.equal(typed.b.length, 1);
   assert.equal(typed.v, undefined);
+  assert.equal(wo.groups.list(bia)[0].unread, 1);
   assert.equal(wo.groups.list(ana)[0].unread, 1);
 
   // Read with everything else that's waiting, and marked read.
@@ -81,7 +86,7 @@ test('a group: made with workers you may message, each told once it was added, m
   assert.equal(read.conversations.length, 1);
   assert.equal(read.conversations[0].address, '#backend');
   assert.match(read.conversations[0].with, /^#backend \(group of 3, about the payments API: Vito@hq, you, Bia@api\)/);
-  assert.deepEqual(read.conversations[0].messages.map((m) => `${m.from}: ${m.text}`), ['Vito (HQ): Who owns the webhook retries?']);
+  assert.deepEqual(read.conversations[0].messages.map((m) => `${m.from}: ${m.text}`), ['Vito (HQ): @ana who owns the webhook retries?']);
   assert.equal(wo.groups.list(ana)[0].unread, 0);
   // Its answer goes back to the others; reading the group by name shows what came before.
   wo.groups.send(ana, 'backend', 'I do.', 20_000);

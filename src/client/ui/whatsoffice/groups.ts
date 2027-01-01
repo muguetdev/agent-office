@@ -1,7 +1,8 @@
 // The groups in the 💬 WhatsOffice tab (tab.ts): a worker's #groups in its list, beside its pair
 // conversations (# for a face, how many are in it, the last message with who said it, and how many
 // it hasn't read), and one open as bubbles with each author's name over theirs, and what happened in
-// it (made, someone added, someone left) as chips between them.
+// it (made, someone added, someone left) as chips between them. Each shows what it cost today
+// (messages posted, members woken by them) and when it's paused for having posted too much.
 import type { WoGroup, WoGroupMessage, WoImage } from '../../../shared/protocol';
 import { previewText, woPicture } from './image';
 import { h } from '../dom';
@@ -14,6 +15,14 @@ function eventLine(m: Pick<WoGroupMessage, 'from' | 'event' | 'names'>): string 
   if (m.event === 'created') return t.created(m.from);
   if (m.event === 'added') return t.added(m.from, (m.names ?? []).join(', '));
   return t.left(m.from);
+}
+
+/** What a group cost today, and whether it's paused, as a line (none when it's been quiet). */
+function groupSpend(g: WoGroup): HTMLElement | null {
+  const t = L.whatsoffice;
+  const spent = g.today && (g.today.messages || g.today.wakes) ? h('span.wo-spend', { title: t.spendTip }, t.spendToday(g.today.messages, g.today.wakes)) : null;
+  const paused = g.pausedUntil ? h('span.wo-paused', { title: t.pausedTip }, t.paused(hour(g.pausedUntil))) : null;
+  return spent || paused ? h('span.wo-group-meta', {}, spent, paused) : null;
 }
 
 /** A group's row in the list. */
@@ -36,6 +45,7 @@ export function groupRow(g: WoGroup, on: boolean, pick: () => void): HTMLElement
       {},
       h('span.wo-item-top', {}, h('span.wo-name', {}, `#${g.name}`), h('span.wo-time', {}, last ? when(last.at) : '')),
       h('span.wo-floor', {}, g.topic ? `${t.members(g.members.length)} · ${g.topic}` : t.members(g.members.length)),
+      groupSpend(g),
       h('span.wo-item-bottom', {}, h('span.wo-preview', {}, preview), g.unread ? h('span.wo-unread', { title: t.unreadTip }, String(g.unread)) : null),
     ),
   );
@@ -44,7 +54,7 @@ export function groupRow(g: WoGroup, on: boolean, pick: () => void): HTMLElement
 /** A group's header: #name, and who's in it. */
 export function groupHead(g: WoGroup, back: HTMLElement): HTMLElement[] {
   const names = g.members.map((m) => m.name).join(', ');
-  return [back, avatar(g.name, true), h('span.wo-chat-title', {}, h('span.wo-chat-name', {}, `#${g.name}`), h('span.wo-chat-floor', { title: names }, g.topic ? `${g.topic} · ${names}` : names))];
+  return [back, avatar(g.name, true), h('span.wo-chat-title', {}, h('span.wo-chat-name', {}, `#${g.name}`), h('span.wo-chat-floor', { title: names }, g.topic ? `${g.topic} · ${names}` : names), groupSpend(g))];
 }
 
 /** A group's messages as bubbles, with each other author's name and floor over theirs (`src`: where a picture's served). */

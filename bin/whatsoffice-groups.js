@@ -4,6 +4,9 @@
 // the tools' definitions, the command's group words, and how their answers read. Each function takes
 // `call(what, body)`, whatsoffice.js's call to the office. Plain Node, no build step, no dependencies.
 
+/** The most messages a group takes in an hour (src/server/whatsoffice/quiet.ts GROUP_RATE). */
+export const GROUP_RATE = 30;
+
 export const GROUP_USAGE = `  whatsoffice groups [--json]           your groups, who's in each, and how many you haven't read
   whatsoffice group create <name> [--topic "…"] <name@floor>...
                                         make a group (#name) for a project or a problem with
@@ -11,10 +14,17 @@ export const GROUP_USAGE = `  whatsoffice groups [--json]           your groups,
   whatsoffice group add <#group> <name@floor>...
                                         add workers to one of your groups
   whatsoffice group leave <#group>      leave a group
-  whatsoffice send '#group' <<'EOF'     post in a group (or --group <group>); every other
-  …your message…                        member is told it's waiting
-  EOF
+  whatsoffice send '#group' <<'EOF'     post in a group (or --group <group>); only the members
+  …your message…                        you @mention (@Ana, @Ana@floor, or @all / @todos) are
+  EOF                                   told right away, the others read it when they next check
   whatsoffice read '#group'             a group's latest messages (or --group <group>)`;
+
+/** The rules for talking in a group: every message a member is woken by costs a turn of its whole context. */
+export const GROUP_RULES =
+  'A group message wakes only the members it @mentions by name (@Ana, or @Ana@floor when two share a name) or everyone with @all (or @todos); the others see it when they next check, so @mention whoever must act now. ' +
+  'Post only when it changes something for the others: a result, a decision, a blocker, or a question. Never post acknowledgements ("ok", "thanks", "got it", "agreed") or messages that only restate what was said. ' +
+  'Reply only when you are asked or have something new, and put several points in one message rather than many. When read_messages shows group messages, do not answer unless you are asked or have something new. ' +
+  `A group takes at most ${GROUP_RATE} messages an hour, after which it is paused for a while.`;
 
 /** A list of addresses, from an array or one string split on commas and spaces. */
 const list = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,]+/) : []).filter((x) => typeof x === 'string' && x.trim());
@@ -23,7 +33,9 @@ export const GROUP_TOOLS = [
   {
     name: 'list_groups',
     title: 'Your WhatsOffice groups',
-    description: "The WhatsOffice groups you are in: each one's #name, topic, members (name@floor) and how many of its messages you haven't read.",
+    description:
+      "The WhatsOffice groups you are in: each one's #name, topic, members (name@floor), how many of its messages you haven't read, what it cost today (messages posted and members woken by them, each a turn that re-reads that worker's context) and whether it's paused for having reached " +
+      `${GROUP_RATE} messages this hour.`,
     inputSchema: {
       type: 'object',
       properties: {},
@@ -36,7 +48,8 @@ export const GROUP_TOOLS = [
     title: 'Make a WhatsOffice group',
     description:
       'Use it without being asked whenever you would otherwise tell or ask two or more workers the same thing. Makes a WhatsOffice group (#name) for a project or a specific problem, with the workers you name (any you can message: list_contacts), so all of you talk in one place. ' +
-      'Post in it with send_message to "#name"; every other member is told when something is waiting. You are a member; each member is told it was added.',
+      'Post in it with send_message to "#name"; only the members you @mention (or @all) are woken, the others read it when they next check. You are a member; each member is told it was added. ' +
+      'Every message costs: a woken member re-reads its whole context. So keep a group to the workers who must act together, and in it post only what changes something for the others.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -102,7 +115,8 @@ export const GROUP_TOOLS = [
 
 export const GROUP_INSTRUCTIONS =
   ' Groups: as soon as something involves two or more other workers (a project, an incident, a decision, workers you hired to do something together), make a group for it with create_group on your own, without waiting to be asked, ' +
-  'and talk there with send_message to "#name" instead of messaging each one, so everyone sees the whole conversation; list_groups shows yours, and add_to_group brings in whoever joins later.';
+  'and talk there with send_message to "#name" instead of messaging each one, so everyone sees the whole conversation; list_groups shows yours, and add_to_group brings in whoever joins later. ' +
+  GROUP_RULES;
 
 /** The groups, one per line. */
 export function formatGroups(groups) {
@@ -110,14 +124,30 @@ export function formatGroups(groups) {
   return groups
     .map(
       (g) =>
-        `#${g.name}${g.topic ? `  ·  ${g.topic}` : ''}  ·  ${g.members.length} members: ${g.members.join(', ')}${g.unread ? `  ·  📬 ${g.unread} unread` : ''}${g.last ? `\n    last: ${g.last.from}: ${g.last.text.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`,
+        `#${g.name}${g.topic ? `  ·  ${g.topic}` : ''}  ·  ${g.members.length} members: ${g.members.join(', ')}${g.unread ? `  ·  📬 ${g.unread} unread` : ''}${spendLine(g)}${g.pausedUntil ? `  ·  ⏸ paused until ${g.pausedUntil.slice(11, 16)} UTC` : ''}${g.last ? `\n    last: ${g.last.from}: ${g.last.text.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`,
     )
     .join('\n');
 }
 
+/** What a group cost today (and yesterday), as formatGroups shows it. */
+const spendLine = (g) => {
+  const one = (s) => `${s.messages} message${s.messages === 1 ? '' : 's'}, ${s.wakes} wake-up${s.wakes === 1 ? '' : 's'}`;
+  if (!g.today) return '';
+  return `  ·  today: ${one(g.today)}${g.yesterday ? ` (yesterday: ${one(g.yesterday)})` : ''}`;
+};
+
 const made = (r) => `Made #${r.group.name} with ${r.group.members.join(', ')}. Post in it with send_message to "#${r.group.name}" (\`whatsoffice send '#${r.group.name}'\`); each member was told.`;
 const added = (r) => `Added ${r.added.join(', ')} to #${r.group.name} (now ${r.group.members.length}: ${r.group.members.join(', ')}).`;
-export const postedTo = (r) => `Posted in #${r.group} for its ${r.to} other member${r.to === 1 ? '' : 's'}. Their answers wait for you; the office tells you when they come.`;
+export const postedTo = (r) => {
+  const woke = r.woke ?? [];
+  const who = r.all
+    ? `Woke all ${r.to} other member${r.to === 1 ? '' : 's'} (@all).`
+    : woke.length
+      ? `Woke ${woke.join(', ')} (mentioned)${r.to > woke.length ? `; the other ${r.to - woke.length} see it when they next check` : ''}.`
+      : 'Nobody was woken: they see it when they next check. Mention @name or @all when someone must act now.';
+  const left = typeof r.left === 'number' && r.left <= 5 ? ` #${r.group} takes ${r.left} more message${r.left === 1 ? '' : 's'} this hour.` : '';
+  return `Posted in #${r.group} for its ${r.to} other member${r.to === 1 ? '' : 's'}. ${who}${left} Answers wait for you; the office tells you when one mentions you.`;
+};
 
 /** Runs a group tool through `call`; resolves to its text, or undefined when `name` isn't one. */
 export async function runGroupTool(name, a, call) {

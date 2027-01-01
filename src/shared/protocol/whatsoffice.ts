@@ -77,6 +77,10 @@ export interface WoGroup {
   count: number;
   unread: number;
   last?: { from: string; mine: boolean; text: string; at: number; event?: WoGroupEvent; names?: string[]; image?: WoImage };
+  /** What it cost today: messages posted in it, and members told of them (each a turn of theirs). */
+  today?: { messages: number; wakes: number };
+  /** Until when it takes no more messages, having reached its hourly limit. */
+  pausedUntil?: number;
 }
 
 /** One of a group's messages, by name (the worker looking is `mine`), or one of its events. */

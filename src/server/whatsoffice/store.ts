@@ -10,6 +10,7 @@ import type { WoImage, WoMember, WoMessage, WoThread, WoVoice, WorkerInfo } from
 import { isBusy } from '../../shared/status.js';
 import { findWorker } from '../office-workers.js';
 import { WoGroups, type Group } from './groups.js';
+import { Pacer, tellLine, type TellWhy } from './quiet.js';
 import { isPersonRef, WoPeople, type PConversation, type PeopleDeps } from './people.js';
 
 /** The most conversations kept (the quietest go first), messages each, and characters a message. */
@@ -123,6 +124,8 @@ export class WhatsOffice {
   private threads = new Map<string, Thread>();
   /** Workers being told right now: telling one tells everyone it changed, which comes back here. */
   private telling = new Set<string>();
+  /** When each worker may hear of group messages that don't mention it (see quiet.ts). */
+  private pacer = new Pacer();
   private now: () => number;
   /** The groups (#backend, #incident-42), told and shown with the pair conversations. */
   readonly groups: WoGroups;
@@ -326,7 +329,7 @@ export class WhatsOffice {
   workerChanged(floor: string, w: WorkerInfo | string) {
     if (typeof w === 'string') return;
     this.show({ floor, id: w.id });
-    this.tell({ floor, id: w.id });
+    this.tell({ floor, id: w.id }, this.pacer.seen(keyOf({ floor, id: w.id }), w.status));
   }
 
   /** Every so often: whoever has something waiting and is free now hears of it, and a talk gone quiet stops showing. */
@@ -339,10 +342,13 @@ export class WhatsOffice {
       }
     }
     const seen = new Set<string>();
+    const digests = new Set<string>();
+    for (const x of this.groups.everyone()) if (this.pacer.digestDue(keyOf(x.p), x.quietSince, this.now())) digests.add(keyOf(x.p));
     for (const { p, at, untold } of [...this.groups.everyone(), ...this.people.everyone()]) {
-      if (seen.has(keyOf(p)) || (!untold && at <= recent)) continue;
+      const due = digests.has(keyOf(p));
+      if (seen.has(keyOf(p)) || (!untold && !due && at <= recent)) continue;
       seen.add(keyOf(p));
-      if (untold) this.tell(p);
+      if (untold || due) this.tell(p, due ? 'digest' : 'now');
       if (at > recent) this.show(p);
     }
   }
@@ -402,8 +408,12 @@ export class WhatsOffice {
     return t;
   }
 
-  /** Tells `p` in a line what's waiting for it, if anything new is and it's free to hear it (asleep, it wakes up for it). */
-  private tell(p: Party) {
+  /**
+   * Tells `p` in a line what's waiting for it, if anything new is and it's free to hear it (asleep, it
+   * wakes up for it). Group messages that don't mention it only go in a line it gets anyway, or once
+   * it has finished a turn of its own, or as a digest (`why`, see quiet.ts).
+   */
+  private tell(p: Party, why: TellWhy = 'now') {
     const key = keyOf(p);
     if (this.telling.has(key)) return;
     const found = this.party(p);
@@ -419,6 +429,8 @@ export class WhatsOffice {
     const { floor, w } = found;
     // In the middle of a turn, or waiting on a person: it hears once that's over.
     if (isBusy(w.status)) return;
+    const quiet = !waiting.length && !people.length && groups.every((g) => !g.urgent && !g.invitedBy);
+    if (quiet && !this.pacer.mayTellQuiet(why, w.status)) return;
     let n = 0;
     const from: string[] = [];
     for (const { t, m } of waiting) {
@@ -439,6 +451,7 @@ export class WhatsOffice {
       for (const { t, m } of waiting) m.told = t.dropped + t.messages.length;
       for (const g of groups) g.mark();
       for (const x of people) x.mark();
+      this.pacer.told(key, quiet, why, this.now());
       this.changed();
     } finally {
       this.telling.delete(key);
@@ -474,24 +487,4 @@ export class WhatsOffice {
   private changed() {
     this.deps.save({ threads: [...this.threads.values()], groups: this.groups.data(), people: this.people.data() });
   }
-}
-
-/**
- * The one line that tells a worker what's waiting: `n` pair messages from `from`, and its groups'
- * (new messages, or that it was added). With pair messages alone it reads as it always has.
- */
-function tellLine(n: number, from: string[], groups: ReturnType<WoGroups['waiting']>): string {
-  const inGroups = groups.filter((g) => g.n > 0);
-  const total = n + inGroups.reduce((a, g) => a + g.n, 0);
-  const counted = from.length > 0 || inGroups.length > 1;
-  const parts: string[] = [];
-  if (from.length) parts.push(`${inGroups.length ? `${n > 0 ? n : 'new'} ` : ''}from ${from.join(', ')}`);
-  if (inGroups.length) parts.push(inGroups.map((g) => `${counted ? `${g.n} ` : ''}in #${g.name}`).join(', '));
-  const what = `${total > 0 ? total : 'new'} message${total === 1 ? '' : 's'}`;
-  const head = !parts.length ? '' : from.length && inGroups.length ? `${what}: ${parts.join(' and ')}.` : inGroups.length > 1 ? `${what}: ${parts[0]}.` : `${what} ${parts[0]}.`;
-  const added = groups.filter((g) => g.invitedBy).map((g) => `${g.invitedBy} added you to #${g.name}${g.topic ? ` (${g.topic})` : ''}.`);
-  const how = groups.length
-    ? 'Read them with the read_messages tool (or `whatsoffice read`) and answer with send_message (to: "#group" for a group).'
-    : 'Read them with the read_messages tool (or `whatsoffice read`) and answer with send_message.';
-  return `📬 WhatsOffice: ${[head, ...added].filter(Boolean).join(' ')} ${how}`;
 }

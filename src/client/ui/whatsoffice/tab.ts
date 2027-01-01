@@ -79,10 +79,13 @@ export function woTab(workerId: string): WoTab {
 
   function paintGroup(group: WoGroup, messages: WoGroupMessage[]) {
     const key = `${G}${group.id}:${group.count}:${messages.length}`;
+    // The head says what it cost today and whether it's paused, which change without new messages.
+    const spent = `${key}:${group.today?.wakes ?? 0}:${group.pausedUntil ?? 0}`;
+    if (head.dataset.drawn !== spent) head.replaceChildren(...groupHead(group, backButton()));
+    head.dataset.drawn = spent;
     if (key === drawn) return;
     const atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
     drawn = key;
-    head.replaceChildren(...groupHead(group, backButton()));
     msgs.replaceChildren(...groupBubbles(messages, (img) => url('/api/whatsoffice/image', { group: group.id, image: img.id })));
     if (atEnd || !msgs.dataset.seen) msgs.scrollTop = msgs.scrollHeight;
     msgs.dataset.seen = '1';
@@ -93,6 +96,7 @@ export function woTab(workerId: string): WoTab {
     if (key === drawn) return;
     const atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
     drawn = key;
+    delete head.dataset.drawn;
     const other = thread.members[thread.me === 0 ? 1 : 0];
     const back = backButton();
     head.replaceChildren(back, avatar(other.name), h('span.wo-chat-name', {}, other.name), h('span.wo-chat-floor', {}, other.person ? `👤 ${L.whatsoffice.person}` : other.floorName));

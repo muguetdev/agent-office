@@ -1,7 +1,9 @@
 // WhatsOffice's groups (see store.ts, which owns them): a #name the workers make for a project or a
 // problem (#backend, #incident-42), with its members, an optional topic and its messages, beside the
-// one conversation each pair of workers has. A message waits for every other member until it reads it,
-// and each is told in the same one line that tells it of its pair messages.
+// one conversation each pair of workers has. A message waits for every other member until it reads it;
+// only the members it @mentions (or all, with @all) are told of it right away, the others later, in
+// the same one line that tells them of their pair messages (see quiet.ts, which also pauses a group
+// that posts too much and counts what each costs a day).
 //
 // Who may be in one is the same as who may message whom: a worker adds only workers it could message
 // (on floors its owner may reach), and only ones every member and it can reach each other on, so a
@@ -10,6 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import type { WoGroup, WoGroupEvent, WoGroupMessage, WoImage, WoMember, WorkerInfo } from '../../shared/protocol.js';
 import type { WoFloor } from './store.js';
+import { bump, GROUP_RATE, GROUP_RATE_MS, keyOf, mentions, pausedText, pausedUntil, spendOf, type Spend } from './quiet.js';
 
 /** The most groups kept (the quietest go first), members a group, messages each, and a topic's characters. */
 export const MAX_GROUPS = 300;
@@ -40,6 +43,9 @@ interface Message {
   event?: WoGroupEvent;
   names?: string[];
   image?: WoImage;
+  /** Who it wakes (floor:id, see quiet.ts), or every member. */
+  to?: string[];
+  all?: true;
 }
 
 export interface Group {
@@ -53,6 +59,8 @@ export interface Group {
   /** Messages dropped off the front (MAX_GROUP_MESSAGES), so read and told still count from the start. */
   dropped: number;
   at: number;
+  /** Today's and yesterday's messages and wake-ups (see quiet.ts). */
+  spend?: Spend[];
 }
 
 type Found = { floor: WoFloor; w: WorkerInfo };
@@ -73,14 +81,15 @@ export interface GroupDeps {
 export interface GroupRead {
   with: string;
   address: string;
-  messages: { from: string; text: string; at: string; image?: WoImage }[];
+  messages: { from: string; text: string; at: string; image?: WoImage; forYou?: true }[];
 }
 
 /** What's waiting for a member in a group, for the line that tells it (see store.ts tell). */
 export interface GroupWaiting {
   name: string;
-  /** New messages it hasn't been told of. */
+  /** New messages it hasn't been told of, and how many of them mention it. */
   n: number;
+  urgent: number;
   invitedBy?: string;
   topic?: string;
   mark(): void;
@@ -232,7 +241,11 @@ export class WoGroups {
     members: string[];
     unread: number;
     last?: { from: string; text: string; at: string };
+    today: { messages: number; wakes: number };
+    yesterday?: { messages: number; wakes: number };
+    pausedUntil?: string;
   }[] {
+    const now = this.deps.now();
     return this.mine(me)
       .sort((a, b) => b.at - a.at)
       .map((g) => {
@@ -244,6 +257,8 @@ export class WoGroups {
           ...(g.topic ? { topic: g.topic } : {}),
           members: g.members.map((x) => `${x.name}@${x.floor}`),
           unread: this.unread(g, m),
+          ...spendOf(g.spend, now),
+          ...this.paused(g, now, (t) => new Date(t).toISOString()),
           ...(last
             ? {
                 last: {
@@ -258,7 +273,7 @@ export class WoGroups {
   }
 
   /** `me` posts in one of its groups: where it went, or why not. */
-  send(me: Party, ref: string, text: string, maxText: number, image?: WoImage): { group: string; to: number } | string {
+  send(me: Party, ref: string, text: string, maxText: number, image?: WoImage): { group: string; to: number; woke: string[]; all?: true; left: number } | string {
     const msg = text.trim();
     if (!msg && !image) return 'Say what to tell them: message';
     if (msg.length > maxText) return `Keep it under ${maxText} characters`;
@@ -266,13 +281,20 @@ export class WoGroups {
     if (!self) return 'You are not in the office';
     const g = this.groupOf(me, ref);
     if (typeof g === 'string') return g;
-    this.push(g, { by: this.by(me, self), text: msg, at: this.deps.now(), ...(image ? { image } : {}) });
+    const now = this.deps.now();
+    const until = this.paused(g, now, (t) => t).pausedUntil;
+    if (until) return pausedText(g.name, until, now);
+    const wake = mentions(msg, g.members, me);
+    this.push(g, { by: this.by(me, self), text: msg, at: now, ...(image ? { image } : {}), ...(wake.to.length ? { to: wake.to } : {}), ...(wake.all ? { all: true as const } : {}) });
+    g.spend = bump(g.spend, 'messages', now);
     const mine = g.members.find((m) => is(m, me))!;
     mine.read = mine.told = total(g);
     this.deps.changed();
     for (const m of g.members) this.deps.show(m);
-    for (const m of g.members) if (!is(m, me)) this.deps.tell(m);
-    return { group: g.name, to: g.members.length - 1 };
+    const woken = g.members.filter((m) => wake.to.includes(keyOf(m)));
+    for (const m of woken) this.deps.tell(m);
+    const left = GROUP_RATE - this.recent(g, now).length;
+    return { group: g.name, to: g.members.length - 1, woke: woken.map((m) => `${m.name}@${m.floor}`), ...(wake.all ? { all: true as const } : {}), left };
   }
 
   /** What's unread in `me`'s groups (or, with `ref`, that group's latest `last`, read or not), marked read now. */
@@ -298,6 +320,7 @@ export class WoGroups {
           text: x.event ? `— ${eventText(x)}` : x.text,
           at: new Date(x.at).toISOString(),
           ...(x.image ? { image: x.image } : {}),
+          ...(!is(x.by, me) && this.wakes(x, me) ? { forYou: true as const } : {}),
         })),
       };
     });
@@ -319,11 +342,13 @@ export class WoGroups {
       out.push({
         name: g.name,
         n,
+        urgent: this.count(g, Math.max(m.read, m.told), p, true),
         ...(m.invitedBy ? { invitedBy: m.invitedBy } : {}),
         ...(g.topic ? { topic: g.topic } : {}),
         mark: () => {
           m.told = total(g);
           delete m.invitedBy;
+          g.spend = bump(g.spend, 'wakes', this.deps.now());
         },
       });
     }
@@ -344,15 +369,17 @@ export class WoGroups {
     return { unread, ...(last ? { last } : {}) };
   }
 
-  /** Every member of every group, for the office's tick. */
-  *everyone(): Generator<{ p: Party; at: number; untold: boolean }> {
+  /**
+   * Every member of every group, for the office's tick: whether something waits that it's told of
+   * right away (it was added, or mentioned), and since when the oldest message that doesn't mention it has.
+   */
+  *everyone(): Generator<{ p: Party; at: number; untold: boolean; quietSince?: number }> {
     for (const g of this.groups.values())
-      for (const m of g.members)
-        yield {
-          p: m,
-          at: g.at,
-          untold: !!m.invitedBy || (total(g) > m.told && this.count(g, Math.max(m.read, m.told)) > 0),
-        };
+      for (const m of g.members) {
+        const from = Math.max(m.read, m.told);
+        const first = g.messages.slice(Math.max(0, from - g.dropped)).find((x) => !x.event && !is(x.by, m));
+        yield { p: m, at: g.at, untold: !!m.invitedBy || (total(g) > m.told && this.count(g, from, m, true) > 0), ...(first ? { quietSince: first.at } : {}) };
+      }
   }
 
   // ---- For people --------------------------------------------------------------------------------------
@@ -393,6 +420,8 @@ export class WoGroups {
       createdAt: g.createdAt,
       count: total(g),
       unread: m ? this.unread(g, m) : 0,
+      today: spendOf(g.spend, this.deps.now()).today,
+      ...this.paused(g, this.deps.now(), (t) => t),
       ...(last ? { last: { ...this.out(last, p), text: last.text.slice(0, 200) } } : {}),
     };
   }
@@ -525,11 +554,30 @@ export class WoGroups {
     return g.messages.filter((x) => this.deps.may(owner, x.by.floor));
   }
 
-  /** Messages (not events, not its own) from `from` on. */
-  private count(g: Group, from: number, me?: Party): number {
+  /** Messages (not events, not its own) from `from` on; with `woken`, only those that wake `me`. */
+  private count(g: Group, from: number, me?: Party, woken = false): number {
     let n = 0;
-    for (let i = Math.max(0, from - g.dropped); i < g.messages.length; i++) if (!g.messages[i].event && !(me && is(g.messages[i].by, me))) n++;
+    for (let i = Math.max(0, from - g.dropped); i < g.messages.length; i++) {
+      const x = g.messages[i];
+      if (!x.event && !(me && is(x.by, me)) && (!woken || (me && this.wakes(x, me)))) n++;
+    }
     return n;
+  }
+
+  /** Whether message `x` wakes `p`: it mentions it, or everyone. */
+  private wakes(x: Message, p: Party): boolean {
+    return !!x.all || !!x.to?.includes(keyOf(p));
+  }
+
+  /** The group's messages (not events) in the last rolling hour. */
+  private recent(g: Group, now: number): number[] {
+    return g.messages.filter((x) => !x.event).map((x) => x.at).filter((t) => t > now - GROUP_RATE_MS);
+  }
+
+  /** Until when it takes no more messages (see quiet.ts), as `as` puts a time, if it's paused. */
+  private paused<T>(g: Group, now: number, as: (t: number) => T): { pausedUntil?: T } {
+    const until = pausedUntil(this.recent(g, now), now);
+    return until ? { pausedUntil: as(until) } : {};
   }
 
   private unread(g: Group, m: Member): number {

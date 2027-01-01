@@ -108,7 +108,7 @@ export function formatRead(r) {
   const convs = r.conversations ?? [];
   if (!convs.length) return 'Nothing new.';
   return convs
-    .map((c) => [`── ${c.with} (reply with send_message to ${c.address}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}: ${m.voice ? '🎙️ (voice message) ' : ''}${m.text}${imageLine(m)}`)].join('\n'))
+    .map((c) => [`── ${c.with} (${c.address.startsWith('#') ? `reply with send_message to ${c.address} only if you are asked or have something new` : `reply with send_message to ${c.address}`}) ──`, ...c.messages.map((m) => `[${m.at.slice(0, 16).replace('T', ' ')}] ${m.from}${m.forYou ? ' → you' : ''}: ${m.voice ? '🎙️ (voice message) ' : ''}${m.text}${imageLine(m)}`)].join('\n'))
     .join('\n\n');
 }
 
@@ -138,7 +138,8 @@ export const CHAT_TOOLS = [
     title: 'Message a worker',
     description:
       "Sends a message to another worker in the office (on any floor), in your conversation with it: a question about how something in its project works, what you need from it for an integration, or your answer to what it asked. It reads it when it's free; its answer waits for you, and the office tells you when it comes (📬 …), so carry on with what you can meanwhile. " +
-      'To post in one of your groups, give its #name as `to` (or as `group`). ' +
+      'To post in one of your groups, give its #name as `to` (or as `group`): only the members you @mention (@Ana, @Ana@floor, or @all / @todos) are woken; the others see it when they next check. ' +
+      'Send only what changes something for the other side (a result, a decision, a blocker, a question): never an acknowledgement ("ok", "thanks", "got it", "agreed") or a restatement, and put several points in one message. ' +
       'When the same thing concerns two or more workers (a project, a decision, a problem several of you touch), do not message them one by one: post in a group that has them all, or make one with create_group first. ' +
       'When a picture says it better than words (a screenshot of the UI you built or of an error, a chart, before/after), attach it with `image` instead of describing it: people watching the office see it in the conversation, and the other worker gets a file it can open.',
     inputSchema: {
@@ -159,6 +160,7 @@ export const CHAT_TOOLS = [
     title: 'Read your messages',
     description:
       "Reads what's waiting for you on WhatsOffice, your groups' too (and marks it read); with `from`, your conversation with that worker, read or not; with `group`, that group's latest messages. " +
+      'A group message that mentions you shows "→ you". Do not answer group messages unless you are asked or have something new. ' +
       'A message with a picture shows the path of a local copy: open it with your Read tool to see it.',
     inputSchema: {
       type: 'object',
